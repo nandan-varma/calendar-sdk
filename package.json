@@ -1,0 +1,56 @@
+{
+  "name": "calendar-sdk",
+  "version": "0.1.0",
+  "description": "Provider-agnostic TypeScript SDK for Google Calendar, Microsoft Graph Calendar, and CalDAV.",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "files": ["dist", "README.md", "ARCHITECTURE.md"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./auth": {
+      "types": "./dist/auth.d.ts",
+      "import": "./dist/auth.js",
+      "require": "./dist/auth.cjs"
+    },
+    "./google": {
+      "types": "./dist/google.d.ts",
+      "import": "./dist/google.js",
+      "require": "./dist/google.cjs"
+    },
+    "./microsoft": {
+      "types": "./dist/microsoft.d.ts",
+      "import": "./dist/microsoft.js",
+      "require": "./dist/microsoft.cjs"
+    },
+    "./caldav": {
+      "types": "./dist/caldav.d.ts",
+      "import": "./dist/caldav.js",
+      "require": "./dist/caldav.cjs"
+    }
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsup src/index.ts src/auth.ts src/google.ts src/microsoft.ts src/caldav.ts --format esm,cjs --dts --clean",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

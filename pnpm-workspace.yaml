@@ -9,3 +9,5 @@ allowBuilds:
   sharp: true
 overrides:
   esbuild: ">=0.28.1"
+  # svgo@4.1.0 > css-select@6 accepts css-what ^7; css-what <8.1.0 is vulnerable
+  css-what: ">=8.1.0"

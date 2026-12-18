@@ -1,12 +1,11 @@
 ---
 title: calendar-sdk
-description: One TypeScript API for Google Calendar, Microsoft Graph, and CalDAV — events, calendars, availability, incremental sync, and webhook subscriptions.
+description: Stateless, typed, zero-dependency TypeScript SDK for Google Calendar, Microsoft Graph and CalDAV.
 template: splash
 hero:
-  tagline: One TypeScript API for Google Calendar, Microsoft Graph (Outlook), and CalDAV/iCloud — without vendoring three different SDKs into your app.
+  tagline: Simple, with extensibility, is the DX. Stateless TypeScript provider clients for Google Calendar, Microsoft Graph and CalDAV — bring your own auth layer.
   actions:
     - text: Get started
-      # relative so it resolves under the deploy base (/calendar-sdk/)
       link: getting-started/installation/
       icon: right-arrow
     - text: View on GitHub
@@ -19,42 +18,44 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 
 ## Why calendar-sdk?
 
-An open alternative to paid unified-calendar APIs: bring your own OAuth credentials and keep your users' tokens in your own storage.
+A small, typed SDK that talks to calendar APIs without owning your auth, storage or sync.
 
 <CardGrid stagger>
-  <Card title="One canonical model" icon="puzzle">
-    Calendars, events, availability, sync cursors, and subscriptions share a single typed model
-    across every provider. Swap `createGoogleProvider` for `createMicrosoftProvider` and the rest
-    of your code stays identical.
+  <Card title="Stateless clients" icon="puzzle">
+    Every provider is bound to a `getAccessToken` callback and optional `fetch`. Pass calendar
+    and event ids explicitly on every call; there is no database or account store to wire up.
   </Card>
-  <Card title="Providers are adapters" icon="setting">
-    The core knows nothing about any vendor API. Each provider implements one `ProviderAdapter`
-    interface — adding a provider never touches the core.
+  <Card title="Bring your own auth" icon="setting">
+    Better Auth, NextAuth, MSAL or a custom token endpoint — refresh tokens in your auth layer and
+    hand the SDK a valid access token per request. `@calendar-sdk/auth` is optional.
   </Card>
-  <Card title="Bring your own storage" icon="seti:db">
-    Accounts, tokens, calendars, events, and cursors live behind a `StorageAdapter`. The default
-    is in-memory; production apps plug in Postgres, Redis, or anything else.
+  <Card title="Web standards only" icon="rocket">
+    Zero runtime dependencies, ESM only, built on `fetch`, `URL`, `AbortSignal` and `crypto`.
+    Runs on Node ≥ 22, Cloudflare Workers, browsers, Bun and Deno.
   </Card>
-  <Card title="Explicit capabilities" icon="approve-check">
-    Never discover unsupported behavior by trial and error. Every account carries a capability
-    map, and unsupported operations fail fast with `CAPABILITY_UNSUPPORTED`.
+  <Card title="Typed errors and safe retries" icon="approve-check">
+    `AuthenticationError`, `RateLimitError`, `NotFoundError` and friends with `status`,
+    `retryable` and `retryAfterMs`. POST creates are never retried on ambiguous failures.
   </Card>
-  <Card title="Resilient by default" icon="rocket">
-    Built-in retry with exponential backoff and jitter for rate limits and transient failures,
-    automatic token refresh, and sensitive-value redaction in logs.
+  <Card title="Pagination you can iterate" icon="open-book">
+    `list()` returns `Page<T>` with `nextPageToken`; `iterate()` follows pages with
+    `for await`, honouring `AbortSignal`, `maxItems` and `maxPages`.
   </Card>
-  <Card title="Provider-native escape hatches" icon="open-book">
-    Raw provider payloads are preserved on every resource (`raw`, `extensions`), so
-    provider-only fields are never discarded.
+  <Card title="Extensible by design" icon="seti:tools">
+    One small `CalendarProvider` interface plus `defineProvider()`. Writing a provider never
+    touches the core, and every model preserves the unmodified payload in `raw`.
   </Card>
 </CardGrid>
 
 ## Packages
 
-| Package | What it is |
-| --- | --- |
-| `@calendar-sdk/core` | Core: unified services (accounts, calendars, events, availability, subscriptions, sync), storage + hooks + retrying transport |
-| `@calendar-sdk/google` | Google Calendar provider adapter |
-| `@calendar-sdk/microsoft` | Microsoft Graph calendar provider adapter |
-| `@calendar-sdk/caldav` | CalDAV provider adapter (iCloud, Fastmail, Nextcloud, …) |
-| `@calendar-sdk/auth` | OAuth flow, token refresh, and token-set helpers |
+| Package | Status | What it is |
+| --- | --- | --- |
+| `@calendar-sdk/core` | Stable | Models, `CalendarProvider` interface, typed errors, pagination and transport |
+| `@calendar-sdk/google` | Stable | Google Calendar API v3 provider |
+| `@calendar-sdk/microsoft` | Stable (documented limitations) | Microsoft Graph calendar provider |
+| `@calendar-sdk/mock` | Stable | In-memory provider for tests and examples |
+| `@calendar-sdk/auth` | Stable, optional | Pure OAuth helpers (URL, code exchange, refresh, revoke, state) |
+| `@calendar-sdk/caldav` | Experimental | CalDAV / iCloud provider, fixture-tested |
+
+Start with the [installation guide](/getting-started/installation/) or the [quickstart](/getting-started/quickstart/).

@@ -1,63 +1,52 @@
 ---
 title: Google Calendar
-description: Set up OAuth credentials and use the Google Calendar provider adapter.
+description: Set up and use the stateless Google Calendar provider.
 sidebar:
   order: 1
 ---
 
-import CapabilityMatrix from '../../../components/CapabilityMatrix.astro';
+`@calendar-sdk/google` wraps the [Google Calendar API v3](https://developers.google.com/calendar/api).
 
-`@calendar-sdk/google` adapts the [Google Calendar API v3](https://developers.google.com/calendar/api) to the canonical model. It is the most fully featured provider: incremental sync via `syncToken`, watch-channel webhooks, attachments, Meet conference data, and event move/duplicate.
+## Install and create
 
-## Credentials
+```bash
+npm install @calendar-sdk/google
+```
 
-1. Create a project in the [Google Cloud Console](https://console.cloud.google.com).
-2. Enable the **Google Calendar API**.
-3. Create **OAuth 2.0 credentials** (Web application) and register your redirect URI.
-
-## Setup
-
-```typescript
-import { createCalendarSdk } from "@calendar-sdk/core";
+```ts
 import { createGoogleProvider } from "@calendar-sdk/google";
 
-const sdk = createCalendarSdk({
-  providers: [
-    createGoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID!,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
-      redirectUri: "https://app.example.com/oauth/google/callback", // optional default
-      // logger: myLogger,                                          // optional
-      // fetch: myFetch, retryOptions: { maxRetries: 5 },           // optional
-    }),
-  ],
+const google = createGoogleProvider({
+  getAccessToken: () => getGoogleAccessToken(), // called once per HTTP request
+  // fetch, baseUrl, headers, retry are optional
 });
 ```
 
+No OAuth client id/secret is needed. For a Better Auth setup see [Authentication](/guides/authentication/).
+
 ### Scopes
 
-Request the narrowest scope that covers your use case:
-
-| Scope | Grants |
-| --- | --- |
-| `https://www.googleapis.com/auth/calendar` | Full read/write |
-| `https://www.googleapis.com/auth/calendar.events` | Event read/write |
-| `https://www.googleapis.com/auth/calendar.readonly` | Read-only |
-| `https://www.googleapis.com/auth/calendar.freebusy` | Free/busy only |
-
-:::caution[Refresh tokens]
-Google only issues a refresh token when the authorization request includes `access_type=offline` (and re-issues it with `prompt=consent`). The [auth helper](/guides/authentication/) sets both automatically. Without a refresh token the SDK cannot keep the account alive past the first hour.
-:::
+Request the narrowest scope: `https://www.googleapis.com/auth/calendar` (full), `calendar.events`, `calendar.readonly` or `calendar.freebusy`.
 
 ## Capabilities
 
-Everything except meeting-time suggestions — see [Capabilities](/guides/capabilities/) for the full cross-provider matrix.
+```ts
+google.capabilities;
+// { events: { create: true, update: true, delete: true, conference: true, attachments: true }, freeBusy: true }
+```
 
-<CapabilityMatrix provider="google" />
+- `calendars.list/iterate` — `showHidden` and `showDeleted` map to Google's parameters; `limit` → `maxResults`. Maps `id`, `name`, `description`, `timeZone`, `color` (`backgroundColor`), `primary`, `accessRole`, `hidden`, `readOnly`, `raw`.
+- `events.list/iterate` — `limit` → `maxResults`, plus `timeMin`, `timeMax`, `singleEvents`, `orderBy`, `q`, `showDeleted`, `timeZone`, `pageToken`.
+- `events.get/update/delete` — work statelessly with `calendarId` + `eventId`; delete ignores 404/410.
+- `events.create/update` — `conference: { solution?: "hangoutsMeet" }` creates ConferenceData and automatically sends `conferenceDataVersion=1`; `attachments` sends `supportsAttachments=true`. `EventOptions.sendUpdates` is sent as the Google query parameter. `recurrence` lines are sent as-is; `recurrence: null` clears them on update.
+- `freeBusy({ timeMin, timeMax, calendars, timeZone? })` — POST `/freeBusy`, returns busy blocks and per-calendar `errors`.
 
-## Google-specific notes
+The mapped `Event` uses the top-level Google `organizer` (including `self`), preserves `htmlLink`, `iCalUid`, `recurringEventId`, `recurrence`, `conference`, `attachments`, `etag` and timestamps, and keeps the full resource in `raw`. `title` is `summary` or `""`.
 
-- **Conference data** — pass `conference: { createRequest: true }` in `CreateEventInput` together with the `conferenceDataVersion: 1` event option to auto-create a Meet link.
-- **Watch channels** — subscriptions map to `events.watch` channels; leases are short and channel stops are best-effort, so schedule renewal (see [Webhooks](/guides/webhooks/)).
-- **Sync token expiry** — Google returns HTTP 410 when a `syncToken` is too old; the SDK converts this to `expiredToken: true` on the sync result so you can fall back to a full sync.
-- **Raw payloads** — the original Google resources are preserved on `raw` for every account, calendar, and event.
+## Errors and retries
+
+Standard HTTP mapping: 401 `AuthenticationError`, 403 `PermissionDeniedError` (rate-limit reasons become `RateLimitError`), 404/410 `NotFoundError`, 409 `ConflictError`, 429 `RateLimitError` with `retryAfterMs`, 5xx `ProviderError`. Idempotent calls retry; POST create only retries on pre-send 429/503.
+
+## Not in 0.1.0
+
+Sync tokens, watch channels/webhooks, calendar creation/ACL sharing, move/duplicate. Use `singleEvents: true` for recurring instances and `raw` (typed as `GoogleEvent`) for fields not modelled.

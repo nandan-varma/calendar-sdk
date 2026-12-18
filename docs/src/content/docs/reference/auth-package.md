@@ -1,95 +1,30 @@
 ---
-title: Auth package
-description: API reference for @calendar-sdk/auth — OAuth flows, token refresh, and CSRF helpers.
-sidebar:
-  order: 5
+title: "@calendar-sdk/auth reference"
+description: Pure OAuth helper functions for Google and Microsoft.
 ---
 
-`@calendar-sdk/auth` contains OAuth utilities for Google and Microsoft. It is optional — provider adapters embed their own auth methods — but useful when you build your own login routes or background token services. Usage patterns are covered in the [Authentication guide](/guides/authentication/); this page is the API surface.
+`@calendar-sdk/auth` contains only pure OAuth functions. There is no token manager and no storage. It depends on `@calendar-sdk/core` for typed errors.
 
-## Flows
+## Functions
 
-### `createAuthFlow(options): AuthFlow`
+- `createAuthorizationUrl(options)` — returns the authorization URL.
+  - Common: `provider`, `clientId`, `redirectUri`, `scopes`, `state?`, `loginHint?`.
+  - Google: `accessType?` (`"offline"` default), `prompt?` (e.g. `"consent"`).
+  - Microsoft: `tenantId?` (default `"common"`); include `offline_access` in `scopes` for refresh tokens.
+- `exchangeCode(config, code)` — exchanges the authorization code at Google's or Microsoft's token endpoint and returns a `TokenSet`:
+  `{ accessToken, refreshToken?, expiresAt?, tokenType?, scopes?, raw? }`.
+- `refreshAccessToken(config, refreshToken)` — refreshes the access token; keeps the previous refresh token when the response doesn't include a new one.
+- `revokeToken({ provider, fetch? }, token)` — Google POSTs to `oauth2.googleapis.com/revoke`; Microsoft is a documented no-op because the identity platform has no revocation endpoint.
+- `createState(byteLength = 32)` — hex string from `crypto.getRandomValues` (minimum 16 bytes).
+- `verifyState(state, expected)` — constant-time comparison; false for empty values or length mismatch.
+- `isTokenExpired(token, leewayMs = 0)` — compares `expiresAt` against now minus leeway; tokens without `expiresAt` return false.
 
-```typescript
-interface AuthFlowOptions {
-  provider: "google" | "microsoft";
-  clientId: string;
-  clientSecret?: string;
-  redirectUri: string;
-  scopes: string[];
-}
+## Config
 
-interface AuthFlow {
-  getAuthorizationUrl(): string;
-  exchangeCode(code: string): Promise<TokenSet>;
-  refreshToken(token: RefreshToken): Promise<TokenSet>;
-  revokeToken(accessToken: string): Promise<void>;
-}
-```
+`OAuthClientConfig`: `provider`, `clientId`, `clientSecret?`, `redirectUri`, `tenantId?`, `fetch?`. Requests use form-encoded POST bodies and `application/json` responses.
 
-For Google, the authorization URL includes `access_type=offline` and `prompt=consent` so a refresh token is issued. `flow.refreshToken`/`flow.revokeToken` are convenience wrappers around the standalone `refreshToken`/`revokeToken` functions below, bound to this flow's `provider`/`clientId`/`clientSecret` — use them once you have a stored token so you don't have to re-pass those options everywhere.
+## Errors
 
-### `createAuthorizationUrl(options): string`
-
-Standalone URL builder with the same options.
-
-### `exchangeCodeForTokens(options): Promise<TokenSet>`
-
-```typescript
-exchangeCodeForTokens({
-  provider: "google" | "microsoft",
-  code: string,
-  clientId: string,
-  clientSecret?: string,
-  redirectUri: string,
-});
-```
-
-Posts to the provider token endpoint and returns a normalized `TokenSet` (`accessToken`, `refreshToken?`, `expiresAt?`, `tokenType?`, `scope?`).
-
-## Tokens
-
-### `refreshToken(options, token): Promise<TokenSet>`
-
-```typescript
-refreshToken(
-  { provider, clientId, clientSecret },   // RefreshOptions
-  { refreshToken },                       // RefreshToken
-);
-```
-
-Keeps the previous refresh token when the provider doesn't rotate it.
-
-### `revokeToken(provider, accessToken): Promise<void>`
-
-Revokes the token at Google's revocation endpoint. Currently a no-op for Microsoft (Graph tokens expire on their own; use Entra session revocation for hard sign-out).
-
-### `isTokenExpired(token): boolean` / `shouldRefreshToken(token, bufferMs = 60000): boolean`
-
-Expiry checks against `token.expiresAt`; `shouldRefreshToken` fires early by `bufferMs` so you refresh before requests start failing. Tokens without `expiresAt` never report expired.
-
-### `createTokenManager(options): TokenManagerHandle`
-
-```typescript
-interface TokenManagerHandle {
-  getToken(accountId: string, getRefreshToken: () => Promise<RefreshToken | null>): Promise<TokenSet | null>;
-  invalidateToken(accountId: string): void;
-  clear(): void;
-}
-```
-
-Per-account cached refresh: returns the cached token while fresh, refreshes through your `getRefreshToken` callback when stale, and evicts the cache entry if a refresh throws.
-
-## CSRF state
-
-```typescript
-createState(): string                       // 32 random bytes, hex-encoded
-verifyState(state, storedState): boolean    // timing-safe comparison
-```
-
-## Types
-
-- `AuthSession` — `{ accountId, provider, tokens, createdAt, expiresAt?, refreshAt? }`
-- `EncryptedTokenSet` — the persisted token shape (same fields as `TokenSet`)
-- `TokenEncryptor` — `{ encrypt(tokens), decrypt(encrypted) }`; implement this to encrypt tokens at rest inside your [storage adapter](/guides/storage/)
+- OAuth errors with `invalid_grant`, `invalid_token` or `unauthorized_client` throw `AuthenticationError` with code `AUTH_EXPIRED`, `status`, `providerErrorCode` and `raw`.
+- Other non-2xx responses map through `mapHttpError` (e.g. 400 → `ValidationError`, 429 → `RateLimitError` with `retryAfterMs`, 5xx → `ProviderError`).
+- Network failures become retryable `ProviderError`; malformed JSON or a missing `access_token` becomes non-retryable `ProviderError`.

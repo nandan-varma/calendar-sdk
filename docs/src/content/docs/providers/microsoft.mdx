@@ -1,57 +1,45 @@
 ---
-title: Microsoft (Outlook)
-description: Set up an Azure app registration and use the Microsoft Graph provider adapter.
+title: Microsoft Graph
+description: Use the stateless Microsoft Graph (Outlook) calendar provider and its limitations.
 sidebar:
   order: 2
 ---
 
-import CapabilityMatrix from '../../../components/CapabilityMatrix.astro';
+`@calendar-sdk/microsoft` wraps the Microsoft Graph calendar API using the same `CalendarProvider` interface.
 
-`@calendar-sdk/microsoft` adapts [Microsoft Graph](https://learn.microsoft.com/graph/api/resources/calendar) calendars (Outlook / Microsoft 365) to the canonical model, including delta-query incremental sync, change-notification webhooks, and Graph's unique `findMeetingTimes` suggestions.
+## Install and create
 
-## Credentials
+```bash
+npm install @calendar-sdk/microsoft
+```
 
-1. Register an application in the [Azure Portal](https://portal.azure.com) (Microsoft Entra ID → App registrations).
-2. Add the delegated **`Calendars.ReadWrite`** Microsoft Graph permission (plus `User.Read` for the profile and `offline_access` for refresh tokens).
-3. Create a **client secret** and register your redirect URI.
-
-## Setup
-
-```typescript
-import { createCalendarSdk } from "@calendar-sdk/core";
+```ts
 import { createMicrosoftProvider } from "@calendar-sdk/microsoft";
 
-const sdk = createCalendarSdk({
-  providers: [
-    createMicrosoftProvider({
-      clientId: process.env.MICROSOFT_CLIENT_ID!,
-      clientSecret: process.env.MICROSOFT_CLIENT_SECRET!,
-      redirectUri: "https://app.example.com/oauth/microsoft/callback", // optional default
-      tenantId: "common", // default; use your tenant id for single-tenant apps
-    }),
-  ],
+const outlook = createMicrosoftProvider({
+  getAccessToken: () => getGraphAccessToken(),
+  // fetch, baseUrl (default https://graph.microsoft.com/v1.0), headers, retry are optional
 });
 ```
 
-`tenantId` selects the OAuth authority (`https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/...`): `common` for any account, `organizations` for work/school only, `consumers` for personal accounts, or a specific tenant GUID.
+Request `Calendars.ReadWrite` (and `offline_access` if your auth layer refreshes tokens). Every request sends `Authorization: Bearer …` and `Prefer: outlook.timezone="UTC"`.
 
-### Scopes
+## Capabilities and behaviour
 
-```
-Calendars.ReadWrite  Calendars.Read  User.Read  offline_access
-```
+- `calendars.list/iterate` — `/me/calendars`; `pageToken` is the `@odata.nextLink` URL, followed automatically by `iterate()`. Maps `id`, `name`, `color` (`hexColor`), `primary` (`isDefaultCalendar`), `accessRole`/`readOnly` from `canEdit`, `raw`.
+- `events.list/iterate` — uses `calendarView` with `startDateTime`, `endDateTime`, `$top`; defaults to now → +30 days if no range. Graph already expands instances; `orderBy`/`singleEvents` are accepted but not sent. `q` and `showDeleted` throw `UnsupportedError`.
+- `events.get/create/update/delete` — stateless by `calendarId`/`eventId`. Update only sends supplied fields. `delete` ignores 404/410.
+- `freeBusy` — `/me/calendar/getSchedule`, returning `free`/`busy`/`tentative`/`unknown` blocks.
+- All-day events map to date-only `EventDateTime` with exclusive end; timed values normalise to RFC 3339 UTC instants with the original `timeZone` preserved.
 
-Include `offline_access` or Microsoft will not return a refresh token.
+## Limitations
 
-## Capabilities
+- Conference links, attachments and share/calendar management are not supported; capabilities report `conference: false`, `attachments: false`.
+- Recurrence supports a common RRULE subset (daily/weekly/monthly/yearly, interval, count/until, BYDAY with ordinals, BYMONTHDAY, BYMONTH); EXDATE/RDATE are not supported.
+- Graph has no writable "cancelled" state, so creating a cancelled event throws `UnsupportedError`; cancelled events read back as `cancelled`.
+- `visibility: "public"` maps to Graph `normal` and reads back as `default`; confidential/personal read back as `private`.
+- `organizer.self` is unavailable and left `undefined`.
 
-The only provider with `suggestedTimes: true` — see [Capabilities](/guides/capabilities/) for the full cross-provider matrix.
+## Errors and retries
 
-<CapabilityMatrix provider="microsoft" />
-
-## Microsoft-specific notes
-
-- **Meeting suggestions** — `sdk.availability.suggest` maps to Graph `findMeetingTimes`; see [Availability](/guides/availability/).
-- **Subscriptions** — Graph change-notification subscriptions have short maximum lease durations for calendar resources (a few days); use `subscriptions.renew`/`checkExpiry` on a schedule. Graph validates your endpoint with a `validationToken` handshake at creation, and echoes your `secret` back as `clientState` on each notification — verify it.
-- **Free/busy `busyType`** — Graph distinguishes `busy`, `outOfOffice`, and `workingElsewhere`; this surfaces on `FreeBusyBlock.busyType`.
-- **Delta token expiry** — like Google, an invalidated delta token results in `expiredToken: true` from incremental sync; run a full sync to recover.
+Same typed errors and retry policy as other providers via the shared transport; Graph error bodies provide `message` and `providerErrorCode` (e.g. `InvalidAuthenticationToken`, `ApplicationThrottled`). `raw` on each model is typed as `GraphEvent`, `GraphCalendar`, etc.

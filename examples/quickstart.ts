@@ -1,47 +1,45 @@
 // Runnable end-to-end walkthrough - no credentials or network access required.
 // Run with: pnpm --filter @nandan-varma/calendar-sdk-examples quickstart
 //
-// Swap createMockProvider() for createGoogleProvider()/createMicrosoftProvider()/createCalDavProvider()
-// and every call below stays identical - see google-oauth.ts for the real-credentials version.
+// Swap createMockProvider() for createGoogleProvider({ getAccessToken }) and the same calls
+// work against Google Calendar. See google-token-provider.ts.
 
-import { createCalendarSdk } from '@calendar-sdk/core';
 import { createMockProvider } from '@calendar-sdk/mock';
 
-const sdk = createCalendarSdk({
-  providers: [createMockProvider()],
-});
+const provider = createMockProvider();
 
-const account = await sdk.accounts.connect('mock', {
-  authInput: { authorizationCode: 'unused-by-the-mock-provider' },
-});
-console.log(`Connected account: ${account.email} (${account.id})`);
+const calendars = await provider.calendars.list();
+const primary = calendars.items[0];
+if (!primary) throw new Error('mock provider returned no calendars');
+console.log(`Calendar: ${primary.name} (${primary.id})`);
 
-const calendars = await sdk.calendars.list(account.id);
-console.log(`Calendars: ${calendars.map((c) => c.name).join(', ')}`);
-
-const [primary] = calendars;
-
-const event = await sdk.events.create(primary.id, {
+const created = await provider.events.create(primary.id, {
   title: 'Coffee',
-  start: { dateTime: '2026-08-01T10:00:00Z', timezone: 'UTC' },
-  end: { dateTime: '2026-08-01T10:30:00Z', timezone: 'UTC' },
+  description: 'With Ada',
+  start: { dateTime: '2026-08-01T10:00:00Z', timeZone: 'UTC' },
+  end: { dateTime: '2026-08-01T10:30:00Z', timeZone: 'UTC' },
+  attendees: [{ email: 'ada@example.com', displayName: 'Ada Lovelace' }],
 });
-console.log(`Created event: "${event.title}" at ${event.start.dateTime}`);
+console.log(`Created event: ${created.title} (${created.id})`);
 
-const events = await sdk.events.list(primary.id, {
+for await (const event of provider.events.iterate(primary.id, {
   timeMin: new Date('2026-08-01T00:00:00Z'),
   timeMax: new Date('2026-08-02T00:00:00Z'),
-});
-console.log(`Events in range: ${events.length}`);
+  orderBy: 'startTime',
+  maxItems: 10,
+})) {
+  console.log(`  ${event.start.dateTime ?? event.start.date} - ${event.title}`);
+}
 
-const freeBusy = await sdk.availability.freeBusy(account.id, {
+const updated = await provider.events.update(primary.id, created.id, { title: 'Tea' });
+console.log(`Updated event: ${updated.title}`);
+
+const busy = await provider.freeBusy({
   timeMin: new Date('2026-08-01T00:00:00Z'),
   timeMax: new Date('2026-08-02T00:00:00Z'),
-  calendars: [primary.providerId],
+  calendars: [primary.id],
 });
-console.log(
-  `Busy blocks on ${primary.name}: ${freeBusy.calendars[primary.providerId]?.length ?? 0}`
-);
+console.log(`Busy blocks: ${busy.calendars[primary.id]?.length ?? 0}`);
 
-await sdk.calendars.share(primary.id, { email: 'teammate@example.com', role: 'reader' });
-console.log('Shared the calendar with teammate@example.com');
+await provider.events.delete(primary.id, created.id);
+console.log('Deleted event');

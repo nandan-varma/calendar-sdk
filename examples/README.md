@@ -1,11 +1,9 @@
 # Examples
 
-Copy-pasteable, runnable programs. Install workspace deps at the repo root (`pnpm install`) first.
+Copy-pasteable, runnable programs. Install workspace dependencies at the repo root (`pnpm install`) and build the packages (`pnpm build`) first.
 
 | Script | What it shows | Needs credentials? |
 |---|---|---|
-| `pnpm --filter @nandan-varma/calendar-sdk-examples quickstart` | Connect, list calendars, create/list events, free/busy, share | No - uses the in-memory mock provider |
-| `pnpm --filter @nandan-varma/calendar-sdk-examples sync-worker` | Full sync → persist cursor → incremental sync loop | No - uses the mock provider |
-| `pnpm --filter @nandan-varma/calendar-sdk-examples google-oauth` | Real Google OAuth connect flow via `@calendar-sdk/auth` | Yes - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (see root `.env.example`) |
-
-`quickstart.ts` and `sync-worker.ts` use [`@calendar-sdk/mock`](../packages/providers/mock) instead of a real provider, so they run offline with no setup - swap in `createGoogleProvider`/`createMicrosoftProvider`/`createCalDavProvider` and the rest of the code is unchanged.
+| `pnpm --filter @nandan-varma/calendar-sdk-examples quickstart` | List calendars, create events, iterate, update, free/busy, delete using the in-memory mock provider | No |
+| `pnpm --filter @nandan-varma/calendar-sdk-examples google-token-provider` | Better-Auth-style `getAccessToken` callback with `createGoogleProvider`, offline via an injected fake fetch | No |
+| `pnpm --filter @nandan-varma/calendar-sdk-examples google-oauth` | Real Google OAuth connect flow with the optional `@calendar-sdk/auth` helpers | Yes - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (see root `.env.example`) |

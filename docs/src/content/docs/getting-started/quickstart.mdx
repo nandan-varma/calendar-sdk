@@ -1,101 +1,86 @@
 ---
 title: Quickstart
-description: Connect a provider, list calendars, and create your first event in a few lines.
+description: Create a provider, list calendars, and iterate events in about ten lines.
 sidebar:
   order: 2
 ---
 
-import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+This walkthrough uses Google Calendar. The same code works for Microsoft and CalDAV — only the provider factory changes.
 
-This walkthrough connects a Google account, lists its calendars, creates an event, and checks free/busy. The same code works for Microsoft and CalDAV — only the provider factory changes.
+## 1. Create a provider
 
-## 1. Create the SDK
-
-```typescript
-import { createCalendarSdk } from "@calendar-sdk/core";
+```ts
 import { createGoogleProvider } from "@calendar-sdk/google";
 
-const sdk = createCalendarSdk({
-  providers: [
-    createGoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID!,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
-    }),
-  ],
-  // storage defaults to in-memory; plug in your database via a StorageAdapter
+const google = createGoogleProvider({
+  getAccessToken: () => getTokenFromYourAuthSession(),
 });
 ```
 
-:::tip[No credentials handy yet?]
-Swap in `createMockProvider()` from `@calendar-sdk/mock` and every call below runs immediately, in memory — see [`examples/quickstart.ts`](https://github.com/nandan-varma/calendar-sdk/blob/main/examples/quickstart.ts).
+`getAccessToken` is called once per HTTP request. Returning a fresh token (refreshing it in your auth layer if needed) is all the SDK needs. If you use Better Auth, wrap `getAuth().api.getAccessToken({ body: { accountId, userId } })`. See [Authentication](/guides/authentication/).
+
+:::tip[No credentials yet?]
+Install `@calendar-sdk/mock` and call `createMockProvider()` instead — every call below works offline in memory.
 :::
 
-`createCalendarSdk` returns a `CalendarSdk` object exposing six services — `accounts`, `calendars`, `events`, `availability`, `subscriptions`, and `sync` — plus `hooks`, `storage`, and `getProvider(key)`. See [Configuration](/reference/configuration/) for every option.
+## 2. List calendars and iterate events
 
-## 2. Connect an account
+```ts
+const calendars = await google.calendars.list({ showHidden: false });
+const calendarId = calendars.items.find((c) => c.primary)?.id ?? calendars.items[0]!.id;
 
-Pass tokens from your OAuth callback (or an authorization code — see [Authentication](/guides/authentication/)):
-
-```typescript
-const account = await sdk.accounts.connect("google", {
-  authInput: { accessToken, refreshToken },
-});
-```
-
-The SDK fetches the account profile, stores the account and its tokens in storage, and returns an `Account` with a stable SDK-generated `id`. From here on, every call is provider-agnostic.
-
-## 3. List calendars and events
-
-```typescript
-const calendars = await sdk.calendars.list(account.id);
-
-const events = await sdk.events.list(calendars[0].id, {
+for await (const event of google.events.iterate(calendarId, {
   timeMin: new Date(),
   timeMax: new Date(Date.now() + 7 * 86400_000),
-});
+  singleEvents: true,
+  orderBy: "startTime",
+  limit: 250,
+})) {
+  console.log(event.title, event.start, event.organizer?.self, event.htmlLink);
+}
 ```
 
-:::note
-Call `sdk.calendars.list(accountId)` before working with a calendar's events. Services resolve calendars from **storage**, and `calendars.list` is what fetches and persists them.
-:::
+`iterate()` follows `nextPageToken` automatically and accepts `maxItems`, `maxPages` and `signal`. Use `list()` when you want to control one page at a time.
 
-## 4. Create an event
+## 3. Create, update and delete
 
-```typescript
-await sdk.events.create(calendars[0].id, {
+```ts
+const created = await google.events.create(calendarId, {
   title: "Coffee",
-  start: { dateTime: "2026-08-01T10:00:00Z", timezone: "UTC" },
-  end: { dateTime: "2026-08-01T10:30:00Z", timezone: "UTC" },
-});
+  start: { dateTime: "2026-08-01T10:00:00Z", timeZone: "UTC" },
+  end: { dateTime: "2026-08-01T10:30:00Z", timeZone: "UTC" },
+  attendees: [{ email: "ada@example.com" }],
+}, { sendUpdates: "all" });
+
+await google.events.update(calendarId, created.id, { title: "Tea" });
+await google.events.delete(calendarId, created.id);
 ```
 
-All-day events use the `{ date: "2026-08-01" }` form instead — see [Working with events](/guides/events/).
+Every id is passed explicitly and `update`/`delete` work without a prior list call. All-day events use `{ date: "2026-08-01" }` with an **exclusive** end date — see [Events](/guides/events/).
 
-## 5. Check availability
+## 4. Free/busy
 
-```typescript
-const freeBusy = await sdk.availability.freeBusy(account.id, {
+```ts
+const busy = await google.freeBusy({
   timeMin: new Date(),
   timeMax: new Date(Date.now() + 86400_000),
-  calendars: [calendars[0].providerId],
+  calendars: [calendarId],
 });
+console.log(busy.calendars[calendarId]);
 ```
 
-## Swapping providers
+## 5. Handle errors
 
-```typescript
-import { createMicrosoftProvider } from "@calendar-sdk/microsoft";
-// or
-import { createCalDavProvider } from "@calendar-sdk/caldav";
+```ts
+import { isCalendarSdkError } from "@calendar-sdk/core";
+
+try {
+  await google.events.get(calendarId, "missing");
+} catch (error) {
+  if (isCalendarSdkError(error)) {
+    console.log(error.code, error.status, error.retryable, error.retryAfterMs);
+  }
+}
 ```
 
-Register them under their key (`"microsoft"` / `"caldav"`) and the rest of your code stays identical. A single SDK instance can hold all three providers at once, with accounts from each.
-
-## Where to go next
-
-<CardGrid>
-  <LinkCard title="Architecture" description="How the core, adapters, and storage fit together." href="/guides/architecture/" />
-  <LinkCard title="Authentication" description="Full OAuth flows with @calendar-sdk/auth." href="/guides/authentication/" />
-  <LinkCard title="Storage" description="Persist accounts and tokens in your own database." href="/guides/storage/" />
-  <LinkCard title="Sync & Webhooks" description="Keep local state up to date." href="/guides/sync/" />
-</CardGrid>
+Next: [Authentication](/guides/authentication/), [Events](/guides/events/), [Errors](/guides/error-handling/).

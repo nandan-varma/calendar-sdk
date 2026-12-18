@@ -153,6 +153,8 @@ pnpm docs:build
 
 Release cadence: all `@calendar-sdk/*` packages are versioned in lockstep with Changesets. While at `0.x`, minor versions may include breaking changes and patch versions are fixes only.
 
+Releases are published by [`.github/workflows/release.yml`](.github/workflows/release.yml) using **npm Trusted Publishing (GitHub OIDC)** — no `NPM_TOKEN` secret is stored in the repository. The workflow follows the [Changesets Trusted Publishing guide](https://changesets.dev/guide/automating#how-do-i-run-the-version-and-publish-commands): `changesets/action/select-mode` decides whether to version or publish, `version` opens/updates the Version Packages PR, `pack` builds and packs tarballs, and `publish` (the only job with `id-token: write`) publishes them through `pnpm publish` with automatic provenance. Pushing a `v*` tag or running the workflow manually (`gh workflow run release.yml --ref main`) publishes unpublished versions. Node 26 ships npm 11.21.3 (`>= 11.5.1`, required by npm for Trusted Publishing); the workflow prints `node`, `npm` and `pnpm` versions and asserts the npm floor before packing/publishing.
+
 ## License
 
 [MIT](LICENSE)

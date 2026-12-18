@@ -37,7 +37,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm --filter @nandan-varma/calendar-sdk-docs build
+      - run: pnpm docs:build
 
       - uses: actions/upload-pages-artifact@v5
         with:

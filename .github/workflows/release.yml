@@ -37,6 +37,18 @@ jobs:
 
       - run: pnpm check:packages
 
+      - name: Verify npm authentication
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          status=$(curl -s -o /tmp/whoami -w "%{http_code}" -H "Authorization: Bearer ${NODE_AUTH_TOKEN}" https://registry.npmjs.org/-/whoami)
+          echo "npm whoami HTTP $status"
+          if [ "$status" != "200" ]; then
+            echo "::error::NPM_TOKEN was rejected by npm (HTTP $status). Update the repository NPM_TOKEN secret and re-run."
+            exit 1
+          fi
+          cat /tmp/whoami
+
       - name: Configure git for release tags
         run: |
           git config user.name "github-actions[bot]"

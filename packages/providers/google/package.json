@@ -1,65 +1,16 @@
 {
   "name": "@calendar-sdk/google",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
-    }
-  },
-  "scripts": {
-    "build": "tsup",
-    "build:watch": "tsup --watch",
-    "test": "vitest run --passWithNoTests",
-    "test:unit": "vitest run --passWithNoTests",
-    "test:integration": "vitest run --passWithNoTests",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage --passWithNoTests",
-    "lint": "biome lint --config-path ../../../biome.json ../../../packages/providers/google",
-    "lint:fix": "biome lint --config-path ../../../biome.json --write ../../../packages/providers/google",
-    "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist"
-  },
-  "devDependencies": {
-    "@types/node": "^26.6.12",
-    "tsup": "^9.0.0",
-    "typescript": "^5.9.3",
-    "vitest": "^5.1.2"
-  },
-  "dependencies": {
-    "@calendar-sdk/core": "workspace:*"
-  },
-  "description": "Google Calendar provider adapter for calendar-sdk",
+  "description": "Google Calendar provider for calendar-sdk",
   "license": "MIT",
   "author": "Nandan Varma",
-  "files": [
-    "dist"
-  ],
-  "sideEffects": false,
-  "keywords": [
-    "calendar",
-    "google-calendar",
-    "microsoft-graph",
-    "outlook",
-    "caldav",
-    "icloud",
-    "ical",
-    "scheduling",
-    "availability",
-    "sync",
-    "sdk",
-    "typescript"
-  ],
+  "homepage": "https://github.com/nandan-varma/calendar-sdk#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/nandan-varma/calendar-sdk.git",
     "directory": "packages/providers/google"
   },
-  "homepage": "https://github.com/nandan-varma/calendar-sdk#readme",
   "bugs": {
     "url": "https://github.com/nandan-varma/calendar-sdk/issues"
   },
@@ -67,6 +18,37 @@
     "access": "public"
   },
   "engines": {
-    "node": ">=18"
-  }
+    "node": ">=22"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "build:watch": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@calendar-sdk/core": "workspace:^"
+  },
+  "devDependencies": {
+    "tsup": "^9.0.0",
+    "typescript": "^5.9.3"
+  },
+  "keywords": [
+    "calendar",
+    "sdk",
+    "typescript",
+    "google-calendar"
+  ]
 }

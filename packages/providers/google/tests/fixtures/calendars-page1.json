@@ -1,0 +1,38 @@
+{
+  "kind": "calendar#calendarList",
+  "etag": "\"etag-cal-list-1\"",
+  "nextPageToken": "cal-page-2",
+  "items": [
+    {
+      "kind": "calendar#calendarListEntry",
+      "etag": "\"etag-primary\"",
+      "id": "ada@example.com",
+      "summary": "Ada Lovelace",
+      "description": "Primary calendar",
+      "timeZone": "Europe/London",
+      "backgroundColor": "#9fe1e7",
+      "foregroundColor": "#000000",
+      "colorId": "7",
+      "selected": true,
+      "primary": true,
+      "accessRole": "owner",
+      "defaultReminders": [
+        {
+          "method": "popup",
+          "minutes": 10
+        }
+      ]
+    },
+    {
+      "kind": "calendar#calendarListEntry",
+      "etag": "\"etag-team\"",
+      "id": "team@group.calendar.google.com",
+      "summary": "Team",
+      "timeZone": "UTC",
+      "backgroundColor": "#f83a22",
+      "selected": false,
+      "hidden": true,
+      "accessRole": "reader"
+    }
+  ]
+}

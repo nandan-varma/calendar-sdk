@@ -1,0 +1,170 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"etag-events-1\"",
+  "summary": "Ada Lovelace",
+  "timeZone": "Europe/London",
+  "nextPageToken": "ev-page-2",
+  "nextSyncToken": "CPDAlvWDx70CEPDAlvWDx70CGAwQ",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"etag-event-1\"",
+      "id": "evt-1",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=evt-1",
+      "created": "2026-07-28T09:00:00.000Z",
+      "updated": "2026-07-29T10:30:00.000Z",
+      "summary": "Weekly design review",
+      "description": "Bring the latest mocks",
+      "location": "Room 4, London",
+      "colorId": "5",
+      "creator": {
+        "email": "ada@example.com",
+        "self": true
+      },
+      "organizer": {
+        "email": "ada@example.com",
+        "displayName": "Ada Lovelace",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-08-01T10:00:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-08-01T11:00:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "evt-1@google.com",
+      "transparency": "opaque",
+      "visibility": "public",
+      "eventType": "default",
+      "attendees": [
+        {
+          "email": "ada@example.com",
+          "displayName": "Ada Lovelace",
+          "responseStatus": "accepted",
+          "organizer": true,
+          "self": true
+        },
+        {
+          "email": "grace@example.com",
+          "displayName": "Grace Hopper",
+          "responseStatus": "accepted",
+          "additionalGuests": 1
+        },
+        {
+          "email": "alan@example.com",
+          "displayName": "Alan Turing",
+          "responseStatus": "tentative",
+          "optional": true
+        }
+      ],
+      "conferenceData": {
+        "entryPoints": [
+          {
+            "entryPointType": "video",
+            "uri": "https://meet.google.com/abc-defg-hij",
+            "label": "meet.google.com/abc-defg-hij"
+          }
+        ],
+        "conferenceSolution": {
+          "key": {
+            "type": "hangoutsMeet"
+          },
+          "name": "Google Meet",
+          "iconUri": "https://fonts.gstatic.com/s/i/productlogos/meet_2020q4/v6/web-96px.png"
+        },
+        "conferenceId": "abc-defg-hij"
+      },
+      "attachments": [
+        {
+          "fileUrl": "https://drive.google.com/file/d/123/view",
+          "title": "Design brief",
+          "mimeType": "application/pdf",
+          "iconLink": "https://drive.google.com/icon17.png",
+          "fileId": "123"
+        }
+      ]
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"etag-event-2\"",
+      "id": "evt-2",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=evt-2",
+      "created": "2026-07-20T12:00:00.000Z",
+      "updated": "2026-07-20T12:00:00.000Z",
+      "summary": "Company offsite",
+      "organizer": {
+        "email": "ada@example.com",
+        "self": true
+      },
+      "start": {
+        "date": "2026-08-08"
+      },
+      "end": {
+        "date": "2026-08-10"
+      },
+      "iCalUID": "evt-2@google.com",
+      "transparency": "transparent",
+      "visibility": "private",
+      "eventType": "default",
+      "attendees": []
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"etag-event-3\"",
+      "id": "evt-3_20260803T090000Z",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=evt-3",
+      "created": "2026-07-01T08:00:00.000Z",
+      "updated": "2026-07-29T10:30:00.000Z",
+      "summary": "Weekly sync",
+      "organizer": {
+        "email": "ada@example.com",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2026-08-03T09:00:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "end": {
+        "dateTime": "2026-08-03T09:30:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "recurringEventId": "evt-3",
+      "originalStartTime": {
+        "dateTime": "2026-08-03T09:00:00+01:00",
+        "timeZone": "Europe/London"
+      },
+      "iCalUID": "evt-3@google.com",
+      "transparency": "opaque",
+      "visibility": "default",
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"etag-event-4\"",
+      "id": "evt-4",
+      "status": "cancelled",
+      "created": "2026-07-15T08:00:00.000Z",
+      "updated": "2026-07-16T08:00:00.000Z",
+      "organizer": {
+        "email": "grace@example.com"
+      },
+      "start": {
+        "dateTime": "2026-08-05T14:00:00Z",
+        "timeZone": "UTC"
+      },
+      "end": {
+        "dateTime": "2026-08-05T15:00:00Z",
+        "timeZone": "UTC"
+      },
+      "iCalUID": "evt-4@google.com",
+      "transparency": "opaque",
+      "visibility": "default",
+      "eventType": "default"
+    }
+  ]
+}

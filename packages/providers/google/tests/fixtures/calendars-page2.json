@@ -1,0 +1,15 @@
+{
+  "kind": "calendar#calendarList",
+  "etag": "\"etag-cal-list-2\"",
+  "items": [
+    {
+      "kind": "calendar#calendarListEntry",
+      "etag": "\"etag-holidays\"",
+      "id": "en.uk#holiday@group.v.calendar.google.com",
+      "summary": "Holidays in United Kingdom",
+      "timeZone": "UTC",
+      "backgroundColor": "#0b8043",
+      "accessRole": "freeBusyReader"
+    }
+  ]
+}

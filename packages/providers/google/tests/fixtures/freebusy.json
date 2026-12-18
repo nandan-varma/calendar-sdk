@@ -1,0 +1,28 @@
+{
+  "kind": "calendar#freeBusy",
+  "timeZone": "UTC",
+  "calendars": {
+    "ada@example.com": {
+      "busy": [
+        {
+          "start": "2026-08-01T10:00:00Z",
+          "end": "2026-08-01T11:00:00Z"
+        },
+        {
+          "start": "2026-08-01T13:00:00Z",
+          "end": "2026-08-01T14:00:00Z"
+        }
+      ]
+    },
+    "team@group.calendar.google.com": {
+      "busy": [],
+      "errors": [
+        {
+          "domain": "global",
+          "reason": "notFound",
+          "message": "Not found"
+        }
+      ]
+    }
+  }
+}

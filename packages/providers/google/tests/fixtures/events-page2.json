@@ -1,0 +1,30 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"etag-events-2\"",
+  "summary": "Ada Lovelace",
+  "timeZone": "Europe/London",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"etag-event-5\"",
+      "id": "evt-5",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=evt-5",
+      "created": "2026-07-30T08:00:00.000Z",
+      "updated": "2026-07-30T08:00:00.000Z",
+      "start": {
+        "dateTime": "2026-08-06T08:00:00Z",
+        "timeZone": "UTC"
+      },
+      "end": {
+        "dateTime": "2026-08-06T09:00:00Z",
+        "timeZone": "UTC"
+      },
+      "iCalUID": "evt-5@google.com",
+      "transparency": "opaque",
+      "visibility": "default",
+      "eventType": "default",
+      "attendees": []
+    }
+  ]
+}

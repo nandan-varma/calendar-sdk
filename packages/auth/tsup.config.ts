@@ -2,11 +2,13 @@ import { defineConfig } from 'tsup';
 
 export default defineConfig({
   entry: ['src/index.ts'],
-  format: ['esm', 'cjs'],
+  format: ['esm'],
   dts: true,
   splitting: false,
+  treeshake: true,
   sourcemap: true,
   clean: true,
-  treeshake: true,
-  minify: true,
+  target: 'es2022',
+  minify: false,
+  external: ['@calendar-sdk/core'],
 });

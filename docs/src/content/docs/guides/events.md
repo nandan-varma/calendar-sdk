@@ -1,125 +1,87 @@
 ---
-title: Events
-description: Create, query, update, move, and duplicate events with one canonical model.
-sidebar:
-  order: 5
+title: Working with events
+description: List, iterate, fetch, create, update and delete events statelessly.
 ---
 
-`sdk.events` is the workhorse service. All methods operate on **SDK ids** — get calendar ids from `sdk.calendars.list` and event ids from `sdk.events.list`/`create`.
-
-## Dates and times: `DateTimeValue`
-
-Every start/end is a discriminated union of a timed value and an all-day value:
-
-```typescript
-// Timed
-{ dateTime: "2026-08-01T10:00:00Z", timezone: "UTC" }
-
-// All-day
-{ date: "2026-08-01" }
-```
-
-Helpers exported from the core:
-
-```typescript
-import { isAllDay, toDate, toDateTimeString } from "@calendar-sdk/core";
-
-isAllDay(event.start);          // type guard for the { date } form
-toDate(event.start);            // → JavaScript Date
-toDateTimeString(event.start);  // → ISO string or date string
-```
-
-## API
-
-### `list(calendarId, query?)`
-
-```typescript
-const events = await sdk.events.list(calendarId, {
+```ts
+const page = await provider.events.list(calendarId, {
   timeMin: new Date(),
   timeMax: new Date(Date.now() + 7 * 86400_000),
-  singleEvents: true,   // expand recurring events into instances
+  singleEvents: true,
   orderBy: "startTime",
-  q: "standup",         // free-text search where supported
-  limit: 100,
+  limit: 250,
 });
+
+for await (const event of provider.events.iterate(calendarId, { limit: 250 })) {
+  console.log(event.id, event.title);
+}
 ```
 
-Fetches from the provider, stamps each event with SDK ids, saves them to storage, and returns them. Other query options: `pageToken`, `showDeleted`, `expanded`.
+`list()` returns `{ items, nextPageToken? }`. `iterate()` follows `nextPageToken` and takes `maxItems`, `maxPages` and `signal`.
 
-### `get(eventId)`
+## Dates and all-day events
 
-Reads from storage only; throws `NOT_FOUND` if this event hasn't been synced locally yet. Call `events.list(calendarId)` first.
+`EventDateTime` is one of:
 
-### `create(calendarId, input, options?)`
-
-```typescript
-const event = await sdk.events.create(calendarId, {
-  title: "Design review",
-  description: "Weekly design sync",
-  location: "Room 4 / Meet",
-  start: { dateTime: "2026-08-01T10:00:00Z", timezone: "UTC" },
-  end: { dateTime: "2026-08-01T11:00:00Z", timezone: "UTC" },
-  attendees: [{ email: "ada@example.com", displayName: "Ada" }],
-  reminders: [{ method: "popup", minutes: 10 }],
-  recurrence: { rrule: "FREQ=WEEKLY;BYDAY=FR" },
-  conference: { createRequest: true },  // e.g. Google Meet
-}, {
-  sendUpdates: "all",           // notify attendees
-  conferenceDataVersion: 1,     // required by Google for conference creation
-});
+```ts
+{ date: "2026-08-08" }                              // all-day (no timeZone)
+{ dateTime: "2026-08-01T10:00:00+01:00", timeZone: "Europe/London" } // timed RFC 3339
 ```
 
-`CreateEventInput` also supports `allDay`, `timezone`, `status` (`confirmed`/`tentative`/`cancelled`), `transparency` (`opaque`/`transparent`), `visibility` (`default`/`public`/`private`), and `attachments` (where the provider supports them).
+- **All-day ends are exclusive** (the day after the last day), matching RFC 5545 and Google Calendar. A one-day event on Aug 8 is `start: { date: "2026-08-08" }`, `end: { date: "2026-08-09" }`.
+- `isAllDay(value)` narrows the union; `toDate(value)` returns a `Date` (all-day dates resolve to UTC midnight, independent of the machine timezone).
+- `event.allDay` mirrors the `start` shape.
 
-`EventOptions` (also accepted by `update`/`delete`): `sendNotifications`, `sendUpdates: "all" | "externalOnly" | "none"`, `supportsAttachments`, `conferenceDataVersion`.
+## Reading provider fields
 
-### `update(eventId, patch, options?)`
+`Event` carries `id`, `calendarId`, `title`, `description`, `location`, `start`, `end`, `allDay`, `status`, `transparency`, `visibility`, `attendees`, `organizer` (`{ email, displayName?, self? }`), `htmlLink`, `iCalUid`, `recurringEventId`, `recurrenceMaster`, `recurrence`, `conference`, `attachments`, `etag`, `createdAt`, `updatedAt` and `raw`.
 
-```typescript
-const updated = await sdk.events.update(eventId, {
-  title: "Design review (moved)",
-  start: { dateTime: "2026-08-01T14:00:00Z", timezone: "UTC" },
-  end: { dateTime: "2026-08-01T15:00:00Z", timezone: "UTC" },
-});
+`title` is the provider's `summary`/`subject` or `""` — the SDK never invents a fallback such as `"(No title)"`. Apply your own display fallback at the UI boundary. Provider-specific fields live in `raw`.
+
+## Create
+
+```ts
+const created = await provider.events.create(calendarId, {
+  title: "Coffee",
+  description: "With Ada",
+  location: "Cafe",
+  start: { dateTime: "2026-08-01T10:00:00Z", timeZone: "UTC" },
+  end: { dateTime: "2026-08-01T10:30:00Z", timeZone: "UTC" },
+  attendees: [{ email: "ada@example.com", displayName: "Ada Lovelace" }],
+  status: "confirmed",
+  transparency: "opaque",
+  visibility: "default",
+  recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO"],
+  conference: {},                                        // Google: Meet createRequest
+  attachments: [{ fileUrl: "https://…", title: "Agenda" }], // Google
+}, { sendUpdates: "all" });
 ```
 
-All fields are optional; `recurrence: null` and `conference: null` explicitly clear those properties.
+Unsupported features throw `UnsupportedError` (for example conference/attachments on Microsoft or CalDAV) or are reported `false` in `provider.capabilities`.
 
-### `delete(eventId, options?)`
+## Update
 
-```typescript
-await sdk.events.delete(eventId, { sendUpdates: "none" });
+```ts
+const updated = await provider.events.update(calendarId, eventId, { title: "Tea" });
+await provider.events.update(calendarId, eventId, { recurrence: null }); // clear recurrence
 ```
 
-Deletes remotely and removes the stored copy. A no-op if the event isn't in storage.
+Only supplied fields are sent. Works without a prior list/get. For Google, `PATCH` is used.
 
-### `move(eventId, targetCalendarId)`
+## Get and delete
 
-Moves an event between two calendars **of the same account** (`VALIDATION_FAILED` otherwise). Requires the provider `move` capability — Google and Microsoft support it, CalDAV does not.
+```ts
+const event = await provider.events.get(calendarId, eventId);
+await provider.events.delete(calendarId, eventId, { sendUpdates: "none" });
+```
 
-### `duplicate(eventId, targetCalendarId)`
+`delete()` is idempotent: a provider 404/410 resolves successfully.
 
-Copies an event into another calendar and stores the copy under a new SDK id. Google reports `duplicate: true`; Microsoft and CalDAV do not.
+## EventOptions
 
-## Recurring events
-
-- Set `recurrence` with an [RFC 5545](https://datatracker.ietf.org/doc/html/rfc5545) `rrule` string (plus optional `rdate`/`exdate`/`timezone`).
-- The stored master has `recurrenceMaster: true`; expanded instances reference it via `recurringEventId`.
-- To fetch instances in a window, list with `singleEvents: true`, or use the provider adapter's `expandRecurrence` directly for `ExpandedOccurrence[]`.
-- Modified/cancelled instances surface in `event.exceptions`.
-
-## Attendees, conferencing, attachments
-
-- `attendees` on the model include `responseStatus` (`accepted`/`tentative`/`declined`/`needsAction`), `isOrganizer`, `isSelf`, and resource-room flags.
-- `conference` carries provider conference data (Meet/Teams/Zoom/…): entry points with `uri`, `password`, `pin`.
-- `attachments` are supported on Google and Microsoft (`capabilities.events.attachments`), not CalDAV.
-
-## Errors you may encounter
-
-| Code | When |
-| --- | --- |
-| `NOT_FOUND` | Calendar/event not in storage — populate via `calendars.list` / `events.list` first |
-| `AUTH_REQUIRED` | Token missing or unrefreshable |
-| `CAPABILITY_UNSUPPORTED` | `create`/`update`/`delete`/`move` not supported by this provider |
-| `VALIDATION_FAILED` | e.g. moving an event across accounts |
-| `RATE_LIMITED` | Provider throttling — retried automatically, thrown only after retries are exhausted |
+| Option | Providers | Effect |
+| --- | --- | --- |
+| `sendUpdates` | Google | `all\|externalOnly\|none` on create/update/delete |
+| `conferenceDataVersion` | Google | Defaults to `1` when `conference` is set |
+| `signal` | all | Abort request and retries |
+| `timeoutMs` | all | Per-request timeout (default 30000) |

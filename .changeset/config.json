@@ -1,0 +1,29 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@3.2.0/schema.json",
+  "changelog": [
+    "@changesets/changelog-github",
+    {
+      "repo": "nandan-varma/calendar-sdk"
+    }
+  ],
+  "commit": false,
+  "fixed": [
+    [
+      "@calendar-sdk/core",
+      "@calendar-sdk/google",
+      "@calendar-sdk/microsoft",
+      "@calendar-sdk/caldav",
+      "@calendar-sdk/auth",
+      "@calendar-sdk/mock"
+    ]
+  ],
+  "linked": [],
+  "access": "public",
+  "baseBranch": "main",
+  "updateInternalDependencies": "patch",
+  "ignore": [],
+  "privatePackages": {
+    "version": false,
+    "tag": false
+  }
+}

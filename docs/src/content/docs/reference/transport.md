@@ -1,66 +1,46 @@
 ---
-title: Transport & retries
-description: The shared fetch wrapper — retry policy, backoff, timeouts, and log redaction.
-sidebar:
-  order: 4
+title: Transport and retries
+description: createTransport, RetryOptions, idempotent retries and error mapping.
 ---
 
-All provider HTTP traffic flows through one transport: a `fetch` wrapper with retries, exponential backoff with jitter, timeout handling, and sensitive-value redaction in debug logs.
+```ts
+import { createTransport } from "@calendar-sdk/core";
 
-## Retry behavior
-
-Defaults (exported as `defaultRetryOptions`):
-
-```typescript
-{
-  maxRetries: 3,
-  initialDelayMs: 1000,
-  maxDelayMs: 30000,
-  backoffMultiplier: 2,
-  retryableStatuses: [408, 429, 500, 502, 503, 504],
-  retryableErrors: ["ECONNRESET", "ETIMEDOUT", "ENOTFOUND", "ENETUNREACH"],
-}
-```
-
-- Delay for attempt *n* is `min(initialDelayMs · backoffMultiplier^n, maxDelayMs)` plus up to 30 % random jitter.
-- A `Retry-After` response header **overrides** the computed backoff (seconds → ms).
-- Network-level errors matching `retryableErrors` are retried like retryable statuses.
-- When retries are exhausted, the last error is thrown as a `CalendarSdkError` — so any error your code sees has already been through the retry policy.
-
-## Timeouts and cancellation
-
-- Default request timeout: **30 s**, enforced with an internal `AbortController`.
-- A caller-provided `AbortSignal` is combined with the timeout signal; either can cancel.
-- Cancellation surfaces as a `NETWORK_ERROR` (`"Request was cancelled"`).
-
-## Redaction
-
-Debug logging of request bodies and headers redacts `access_token`, `refresh_token`, `authorization`, `cookie`, and `x-api-key` (recursively), so `minLevel: "debug"` is safe to enable in development.
-
-## Using it directly
-
-Adapter authors (and anyone making provider-native calls) can create a transport:
-
-```typescript
-import { createTransport, defaultRetryOptions } from "@calendar-sdk/core";
-
-const transport = createTransport("google", {
-  baseUrl: "https://www.googleapis.com/calendar/v3",
-  timeout: 15_000,
-  headers: { Authorization: `Bearer ${accessToken}` },
-  retryOptions: { ...defaultRetryOptions, maxRetries: 5 },
-  fetch: customFetch,           // optional; defaults to global fetch
-});
-
-const { data, status, headers, requestId } = await transport.request<GoogleEventsResponse>({
-  method: "GET",
-  path: "/calendars/primary/events",
-  query: { maxResults: "50" },
+const transport = createTransport({
+  provider: "acme",
+  baseUrl: "https://api.acme.example",
+  fetch,                       // optional, defaults to globalThis.fetch
+  headers: { "X-App": "my-app" },
+  timeoutMs: 30_000,           // 30s per attempt
+  retry: {
+    maxRetries: 2,             // retries after first attempt
+    initialDelayMs: 500,
+    maxDelayMs: 5_000,
+    backoffMultiplier: 2,
+    retryStatuses: [408, 429, 500, 502, 503, 504],
+    maxRetryAfterMs: 60_000,
+  },
 });
 ```
 
-`request` options: `method` (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`, or any custom verb like CalDAV's `PROPFIND`/`REPORT`), `path`, `query`, `headers`, `body`, `responseType` (`"json"` default, or `"text"` for XML/plain-text APIs), `timeout`, `signal`. Object bodies are JSON-serialized automatically (with a `Content-Type: application/json` default, unless you already set one); string bodies are sent as-is. Successful responses parse per `responseType` (204 always → `null`) and expose lower-cased headers plus the provider `requestId` when present.
+`transport.request<T>({ method, path, query, headers, body, responseType, timeoutMs, signal, idempotent })`:
 
-## Custom fetch
+- `path` can be relative to `baseUrl` or an absolute URL (e.g. Microsoft `@odata.nextLink`).
+- `query` values are encoded; `undefined` is omitted; booleans become `true`/`false`.
+- `body`: objects are JSON encoded with `Content-Type: application/json`; strings/`URLSearchParams`/`Uint8Array`/`Blob` are sent as-is.
+- `responseType`: `json` (default), `text`, `empty`. 204 and blank bodies return `undefined`.
+- Returns `{ data, status, headers, requestId? }`; errors are typed `CalendarSdkError` instances from `mapHttpError`.
 
-Pass `fetch`/`retryOptions` to a provider factory (e.g. `createGoogleProvider({ ..., fetch: customFetch, retryOptions: { maxRetries: 5 } })`) to route that provider's traffic through a proxy, add instrumentation, or stub responses in tests — each provider builds its own transport from its own config, there's no SDK-wide override. `fetch` must be `fetch`-compatible (`(url, init) => Promise<Response>`).
+## Retry rules
+
+- GET, HEAD, PUT, PATCH, DELETE are idempotent by default and retry on network/timeout failures and configured statuses.
+- POST is non-idempotent by default: retried only when the provider rejected the request outright (429 or 503, including rate-limit 403), never after ambiguous 5xx/network failures. Mark a read-only POST with `idempotent: true`.
+- Delay is exponential with jitter, or `Retry-After` when present (seconds or HTTP-date, capped by `maxRetryAfterMs`).
+- A caller `AbortSignal` stops requests, retries and backoff sleeps promptly and throws `AbortError` (code `ABORTED`, never retried).
+- Timeouts abort the attempt and raise retryable `NetworkError` with message `Request timed out after …ms`.
+
+## Error mapping
+
+`mapHttpError(status, provider, body?, { headers?, requestId?, now? })` extracts provider error messages from Google (`error.message` + `errors[].reason`), Microsoft (`error.message` + `error.code`), OAuth (`error`, `error_description`) and plain bodies, reads `Retry-After`, and returns the matching typed subclass with `status`, `providerErrorCode`, `requestId`, `raw`, `retryable` and `retryAfterMs`.
+
+`parseRetryAfter(headerValue, now?)` is exported for custom transports.

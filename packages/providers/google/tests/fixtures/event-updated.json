@@ -1,0 +1,28 @@
+{
+  "kind": "calendar#event",
+  "etag": "\"etag-new-2\"",
+  "id": "new-event-1",
+  "status": "confirmed",
+  "htmlLink": "https://www.google.com/calendar/event?eid=new-event-1",
+  "created": "2026-08-01T09:00:00.000Z",
+  "updated": "2026-08-01T09:05:00.000Z",
+  "summary": "Tea",
+  "organizer": {
+    "email": "ada@example.com",
+    "displayName": "Ada Lovelace",
+    "self": true
+  },
+  "start": {
+    "dateTime": "2026-08-01T10:00:00Z",
+    "timeZone": "UTC"
+  },
+  "end": {
+    "dateTime": "2026-08-01T10:30:00Z",
+    "timeZone": "UTC"
+  },
+  "iCalUID": "new-event-1@google.com",
+  "transparency": "opaque",
+  "visibility": "default",
+  "eventType": "default",
+  "attendees": []
+}

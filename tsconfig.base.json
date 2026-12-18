@@ -3,29 +3,32 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": ["ES2022"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
     "baseUrl": ".",
     "paths": {
       "@calendar-sdk/core": ["packages/core/src/index.ts"],
+      "@calendar-sdk/core/errors": ["packages/core/src/errors.ts"],
+      "@calendar-sdk/core/pagination": ["packages/core/src/pagination.ts"],
+      "@calendar-sdk/core/transport": ["packages/core/src/transport.ts"],
       "@calendar-sdk/auth": ["packages/auth/src/index.ts"],
       "@calendar-sdk/google": ["packages/providers/google/src/index.ts"],
       "@calendar-sdk/microsoft": ["packages/providers/microsoft/src/index.ts"],
       "@calendar-sdk/caldav": ["packages/providers/caldav/src/index.ts"],
-      "@calendar-sdk/tests": ["packages/tests/src/index.ts"]
+      "@calendar-sdk/mock": ["packages/providers/mock/src/index.ts"]
     },
     "declaration": true,
     "declarationMap": true,
     "strict": true,
     "noImplicitAny": true,
     "noImplicitReturns": true,
-    "noUnusedLocals": false,
-    "noUnusedParameters": false,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
-    "isolatedModules": false,
-    "verbatimModuleSyntax": false
+    "verbatimModuleSyntax": true
   }
 }

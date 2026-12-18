@@ -1,12 +1,18 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/index.ts'],
-  format: ['esm', 'cjs'],
+  entry: {
+    index: 'src/index.ts',
+    errors: 'src/errors.ts',
+    pagination: 'src/pagination.ts',
+    transport: 'src/transport.ts',
+  },
+  format: ['esm'],
   dts: true,
-  splitting: false,
+  splitting: true,
+  treeshake: true,
   sourcemap: true,
   clean: true,
-  treeshake: true,
-  minify: true,
+  target: 'es2022',
+  minify: false,
 });

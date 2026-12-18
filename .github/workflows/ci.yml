@@ -7,12 +7,11 @@ on:
     branches: [main]
 
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # pnpm 11 requires Node >= 22.13; Node 20 is EOL since April 2026
-        node-version: [26]
+        node-version: [22, 26]
     steps:
       - uses: actions/checkout@v7
 
@@ -29,6 +28,9 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Tests run against workspace sources (vitest aliases) without a prior build.
+      - run: pnpm test
+
       - run: pnpm build
 
       - run: pnpm typecheck
@@ -37,4 +39,9 @@ jobs:
 
       - run: pnpm format:check
 
-      - run: pnpm test
+      - run: pnpm check:packages
+
+      - run: pnpm example:quickstart
+
+      - if: matrix.node-version == 26
+        run: pnpm docs:build

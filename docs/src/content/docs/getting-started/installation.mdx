@@ -1,58 +1,39 @@
 ---
 title: Installation
-description: Install the calendar-sdk core and the provider adapters you need.
+description: Install the calendar-sdk core and the provider package you need.
 sidebar:
   order: 1
 ---
 
-import { Tabs, TabItem, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
 import PackageManagers from '../../../components/PackageManagers.astro';
 
-calendar-sdk is split into a provider-agnostic core plus one small adapter package per provider. Install the core and only the adapters you need:
+Install the provider package you need; it pulls in `@calendar-sdk/core` for shared models and errors.
 
 <Tabs>
   <TabItem label="Google Calendar">
-    <PackageManagers packages={['@calendar-sdk/core', '@calendar-sdk/google']} />
+    <PackageManagers packages={['@calendar-sdk/google']} />
   </TabItem>
   <TabItem label="Microsoft Graph">
-    <PackageManagers packages={['@calendar-sdk/core', '@calendar-sdk/microsoft']} />
+    <PackageManagers packages={['@calendar-sdk/microsoft']} />
   </TabItem>
-  <TabItem label="CalDAV">
-    <PackageManagers packages={['@calendar-sdk/core', '@calendar-sdk/caldav']} />
+  <TabItem label="CalDAV (experimental)">
+    <PackageManagers packages={['@calendar-sdk/caldav']} />
+  </TabItem>
+  <TabItem label="Mock (tests)">
+    <PackageManagers packages={['@calendar-sdk/mock']} />
   </TabItem>
 </Tabs>
 
-Optionally add the OAuth helper package if you want ready-made authorization-URL, code-exchange, and token-refresh utilities for your own auth routes:
+Optionally add the OAuth helper package if you don't have an auth framework:
 
 <PackageManagers packages={['@calendar-sdk/auth']} />
 
 ## Requirements
 
-- **Node.js ≥ 18** (the SDK uses the built-in `fetch`, `crypto`, and Web `AbortController` APIs).
-- **TypeScript ≥ 5.3** if you consume the types (the core lists TypeScript as a peer dependency).
+- **Node.js ≥ 22**, Cloudflare Workers, modern browsers, Bun or Deno.
+- **TypeScript ≥ 5.3** if you consume the types.
+- Web standards only: `fetch`, `URL`, `AbortSignal`, `TextEncoder`, `crypto`. No Node built-ins, no polyfills.
+- **ESM only**, zero runtime dependencies, `sideEffects: false`, `types` first in exports.
 
-All packages ship both ESM and CommonJS builds with bundled type declarations, so `import` and `require` both work.
-
-## Your own OAuth credentials
-
-calendar-sdk is *bring-your-own-credentials*: it never proxies traffic through a third-party service.
-
-<CardGrid>
-  <LinkCard
-    title="Google"
-    description="Create OAuth 2.0 credentials in the Google Cloud Console and enable the Calendar API."
-    href="/providers/google/"
-  />
-  <LinkCard
-    title="Microsoft"
-    description="Register an app in the Azure Portal and grant it Calendars.ReadWrite."
-    href="/providers/microsoft/"
-  />
-  <LinkCard
-    title="CalDAV"
-    description="Just a server URL and credentials — an app-specific password for iCloud."
-    href="/providers/caldav/"
-  />
-</CardGrid>
-
-<LinkCard title="Next: Quickstart" description="Connect an account and make your first calls." href="/getting-started/quickstart/" />
+<LinkCard title="Next: Quickstart" description="List calendars and events in about ten lines." href="/getting-started/quickstart/" />

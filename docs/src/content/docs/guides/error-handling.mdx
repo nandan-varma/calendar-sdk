@@ -1,88 +1,53 @@
 ---
-title: Error handling
-description: The CalendarSdkError model, stable error codes, retryability, and remediation hints.
-sidebar:
-  order: 11
+title: Errors and retries
+description: Typed error classes, retryability, Retry-After, and what the transport retries.
 ---
 
-import ErrorCodeTable from '../../../components/ErrorCodeTable.astro';
+Every failure is a `CalendarSdkError` (or a subclass) with:
 
-Every failure the SDK raises is a `CalendarSdkError` — one class, a stable `code` you can switch on, and enough context to log, retry, or show a useful message.
+| Field | Meaning |
+| --- | --- |
+| `code` | `AUTH_REQUIRED`, `AUTH_EXPIRED`, `PERMISSION_DENIED`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `VALIDATION_FAILED`, `CAPABILITY_UNSUPPORTED`, `NETWORK_ERROR`, `ABORTED`, `PROVIDER_ERROR` |
+| `provider` | Provider id, e.g. `google` |
+| `status?` | HTTP status when there was one |
+| `retryable` | Whether retrying the same call may succeed |
+| `retryAfterMs?` | Parsed from `Retry-After` (seconds or HTTP-date) |
+| `providerErrorCode?`, `requestId?`, `raw?`, `cause?` | Provider details and original body |
 
-## The error shape
+| Class | Code | Default retryable |
+| --- | --- | --- |
+| `AuthenticationError` | `AUTH_REQUIRED` / `AUTH_EXPIRED` | no |
+| `PermissionDeniedError` | `PERMISSION_DENIED` | no |
+| `NotFoundError` | `NOT_FOUND` (404 and 410) | no |
+| `ConflictError` | `CONFLICT` | no |
+| `ValidationError` | `VALIDATION_FAILED` | no |
+| `RateLimitError` | `RATE_LIMITED` | yes |
+| `UnsupportedError` | `CAPABILITY_UNSUPPORTED` | no |
+| `ProviderError` | `PROVIDER_ERROR` | yes for 5xx |
+| `NetworkError` | `NETWORK_ERROR` | yes |
+| `AbortError` | `ABORTED` | no |
 
-```typescript
-class CalendarSdkError extends Error {
-  code: ErrorCode;              // stable, machine-readable
-  provider?: "google" | "microsoft" | "caldav";
-  status?: number;              // HTTP status, when applicable
-  providerErrorCode?: string;   // vendor's own error code
-  requestId?: string;           // provider request id for support tickets
-  retryable: boolean;           // safe to retry?
-  remediation?: string;         // human hint ("Reconnect your google account…")
-  raw?: unknown;                // raw provider error body
-  cause?: Error;
-  toJSON(): object;             // structured-log friendly
-}
-```
+Status mapping: 401 → `AuthenticationError`; OAuth `invalid_grant` → `AUTH_EXPIRED`; 403 → `PermissionDeniedError` (or `RateLimitError` for rate-limit reasons); 404/410 → `NotFoundError`; 409 → `ConflictError`; 429 → `RateLimitError`; 400/422 → `ValidationError`; 5xx → `ProviderError`; fetch/timeout failures → `NetworkError`; abort → `AbortError`.
 
-```typescript
-import { isCalendarSdkError } from "@calendar-sdk/core";
+```ts
+import { isCalendarSdkError, isRetryableError } from "@calendar-sdk/core";
 
 try {
-  await sdk.events.create(calendarId, input);
-} catch (err) {
-  if (isCalendarSdkError(err)) {
-    switch (err.code) {
-      case "AUTH_REQUIRED":
-      case "AUTH_EXPIRED":
-        return promptReconnect(err.provider);
-      case "RATE_LIMITED":
-        return queueForLater(err);
-      case "CAPABILITY_UNSUPPORTED":
-        return showUnsupported(err.remediation);
-      default:
-        log.error("calendar error", err.toJSON());
-        throw err;
+  await provider.events.get(calendarId, eventId);
+} catch (error) {
+  if (isCalendarSdkError(error)) {
+    if (error.code === "RATE_LIMITED" || error.code === "NOT_FOUND") {
+      console.log(error.retryAfterMs, error.raw);
     }
+    if (isRetryableError(error)) scheduleRetry(error.retryAfterMs ?? 1000);
   }
-  throw err;
 }
 ```
 
-## Error codes
+## Retry policy
 
-<ErrorCodeTable />
+The shared transport retries idempotent requests (GET/HEAD/PUT/PATCH/DELETE) on 408, 429, 500, 502, 503, 504 and network errors with exponential backoff (default 2 retries, 500ms base, 5s cap) and honours `Retry-After` (capped at 60s).
 
-## Retryability
+**POST is not retried on ambiguous failures** (500/502/504, timeouts, network resets) so a create never duplicates an event. POST is only retried on pre-send 429/503 or when explicitly marked `idempotent: true` (e.g. Google freeBusy).
 
-`error.retryable` is computed automatically: HTTP `5xx`, `429`, and `408` are retryable, as are `NETWORK_ERROR`, `RATE_LIMITED`, and `AUTH_EXPIRED`. The built-in [transport](/reference/transport/) already retries these with exponential backoff and honors `Retry-After` — an error that reaches your code has *already exhausted its retries*, so treat `retryable` as a hint for scheduling a later attempt, not an immediate loop.
-
-## Mapping raw HTTP errors
-
-If you call provider APIs directly (e.g. with `sdk.accounts.getToken`), you can reuse the SDK's mapping:
-
-```typescript
-import { mapHttpError } from "@calendar-sdk/core";
-
-const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-if (!res.ok) {
-  throw mapHttpError(res.status, "google", await res.json().catch(() => null));
-}
-```
-
-It extracts vendor error codes/messages from Google- and Graph-style bodies and attaches a remediation string.
-
-## Constructing errors
-
-The `errors` factory is exported for adapters and custom code:
-
-```typescript
-import { errors, CalendarSdkError } from "@calendar-sdk/core";
-
-errors.authRequired("google");
-errors.rateLimited("microsoft", 30);
-errors.capabilityUnsupported("Event attachments", "caldav");
-errors.syncCursorExpired("google");
-new CalendarSdkError({ code: "VALIDATION_FAILED", message: "end before start" });
-```
+Override per provider: `createGoogleProvider({ getAccessToken, retry: { maxRetries: 4 } })`. Set `maxRetries: 0` to disable retries and handle them yourself.

@@ -1,0 +1,60 @@
+{
+  "kind": "calendar#event",
+  "etag": "\"etag-new-1\"",
+  "id": "new-event-1",
+  "status": "confirmed",
+  "htmlLink": "https://www.google.com/calendar/event?eid=new-event-1",
+  "created": "2026-08-01T09:00:00.000Z",
+  "updated": "2026-08-01T09:00:00.000Z",
+  "summary": "Coffee",
+  "description": "With Ada",
+  "location": "Cafe",
+  "organizer": {
+    "email": "ada@example.com",
+    "displayName": "Ada Lovelace",
+    "self": true
+  },
+  "start": {
+    "dateTime": "2026-08-01T10:00:00Z",
+    "timeZone": "UTC"
+  },
+  "end": {
+    "dateTime": "2026-08-01T10:30:00Z",
+    "timeZone": "UTC"
+  },
+  "iCalUID": "new-event-1@google.com",
+  "transparency": "opaque",
+  "visibility": "default",
+  "eventType": "default",
+  "attendees": [
+    {
+      "email": "ada@example.com",
+      "responseStatus": "needsAction"
+    }
+  ],
+  "recurrence": ["RRULE:FREQ=WEEKLY;BYDAY=MO"],
+  "conferenceData": {
+    "conferenceId": "xyz-123",
+    "entryPoints": [
+      {
+        "entryPointType": "video",
+        "uri": "https://meet.google.com/xyz-123",
+        "label": "meet.google.com/xyz-123"
+      }
+    ],
+    "conferenceSolution": {
+      "key": {
+        "type": "hangoutsMeet"
+      },
+      "name": "Google Meet"
+    }
+  },
+  "attachments": [
+    {
+      "fileUrl": "https://drive.google.com/file/d/456/view",
+      "title": "Agenda",
+      "mimeType": "text/plain",
+      "fileId": "456"
+    }
+  ]
+}

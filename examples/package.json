@@ -5,15 +5,15 @@
   "type": "module",
   "scripts": {
     "quickstart": "tsx quickstart.ts",
-    "sync-worker": "tsx sync-worker.ts",
     "google-oauth": "tsx google-oauth.ts",
+    "google-token-provider": "tsx google-token-provider.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@calendar-sdk/auth": "workspace:*",
-    "@calendar-sdk/core": "workspace:*",
-    "@calendar-sdk/google": "workspace:*",
-    "@calendar-sdk/mock": "workspace:*"
+    "@calendar-sdk/auth": "workspace:^",
+    "@calendar-sdk/core": "workspace:^",
+    "@calendar-sdk/google": "workspace:^",
+    "@calendar-sdk/mock": "workspace:^"
   },
   "devDependencies": {
     "tsx": "^4.23.16",

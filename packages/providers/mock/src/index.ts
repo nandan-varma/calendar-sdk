@@ -1,588 +1,436 @@
 import type {
-  ProviderAdapter,
-  TokenSet,
-  RefreshToken,
-  CreateAuthUrlOptions,
-  CalendarsProviderMethods,
-  EventsProviderMethods,
-  AvailabilityProviderMethods,
-  SyncProviderMethods,
-  SubscriptionsProviderMethods,
-  CalendarEvent,
-  SyncEvent,
-  Transport,
+  Attendee,
+  AttendeeInput,
+  Calendar,
+  CalendarAccessRole,
+  CalendarProvider,
+  CreateEventInput,
+  Event,
+  EventOptions,
+  FreeBusyQuery,
+  FreeBusyResult,
+  ListCalendarsQuery,
+  ListEventsQuery,
+  Page,
+  ProviderCapabilities,
+  RequestOptions,
+  UpdateEventInput,
 } from '@calendar-sdk/core';
-import { CalendarSdkError, toDate } from '@calendar-sdk/core';
-import { randomUUID } from 'node:crypto';
+import {
+  AbortError,
+  NotFoundError,
+  ValidationError,
+  defineProvider,
+  isAllDay,
+  toDate,
+} from '@calendar-sdk/core';
 
-export interface MockProviderConfig {
-  /** Fake connected-account identity returned by accounts.getAccount(). */
-  account?: { id?: string; displayName?: string; email?: string };
-  /** Seed one or more calendars so calendars.list() returns data immediately. Defaults to a single "Primary" calendar. */
-  seedCalendars?: Array<{ id?: string; name: string; primary?: boolean; timezone?: string }>;
-}
-
-interface StoredCalendar {
-  id: string;
+/** Seed data for one calendar in the mock provider. */
+export interface MockCalendarSeed {
+  /** Calendar id. Defaults to 'primary' for the first seed and a random UUID otherwise. */
+  id?: string;
+  /** Display name. */
   name: string;
   description?: string;
-  timezone: string;
+  timeZone?: string;
   color?: string;
-  primary: boolean;
+  primary?: boolean;
+  accessRole?: CalendarAccessRole;
+  hidden?: boolean;
 }
 
-type StoredEvent = Omit<CalendarEvent, 'accountId'>;
-
-interface ChangeLogEntry {
-  version: number;
-  calendarId: string;
-  change: SyncEvent;
+/** Seed data for one event in the mock provider. */
+export interface MockEventSeed extends CreateEventInput {
+  /** Event id. Defaults to a random UUID. */
+  id?: string;
+  /** Calendar id. Defaults to the first calendar. */
+  calendarId?: string;
 }
+
+/** Configuration for {@link createMockProvider}. */
+export interface MockProviderConfig {
+  /** Calendars to seed. Defaults to one primary calendar with id 'primary'. */
+  calendars?: MockCalendarSeed[];
+  /** Events to seed into the calendars. */
+  events?: MockEventSeed[];
+}
+
+/** An in-memory provider: a {@link CalendarProvider} with id 'mock'. */
+export type MockProvider = CalendarProvider & {
+  readonly id: 'mock';
+  readonly freeBusy: NonNullable<CalendarProvider['freeBusy']>;
+};
+
+const CAPABILITIES: ProviderCapabilities = {
+  events: { create: true, update: true, delete: true, conference: true, attachments: true },
+  freeBusy: true,
+};
+
+const DEFAULT_PAGE_SIZE = 100;
 
 /**
- * Fully in-memory ProviderAdapter - no network calls, deterministic, safe for unit tests
- * and examples. Every call operates on state held in this closure, so create a fresh
- * instance per test to avoid cross-test bleed.
+ * Creates a fully in-memory {@link CalendarProvider} with no network calls, useful for tests,
+ * examples and local development. State lives in the returned provider instance.
  */
-export function createMockProvider(config: MockProviderConfig = {}): ProviderAdapter {
-  const calendars = new Map<string, StoredCalendar>();
-  const events = new Map<string, StoredEvent>();
-  const subscriptions = new Map<
-    string,
-    {
-      id: string;
-      resource: string;
-      webhookUrl?: string;
-      leaseExpiry: Date;
-      status: 'active' | 'expired';
-    }
-  >();
-  const changeLog: ChangeLogEntry[] = [];
-  let version = 0;
+export function createMockProvider(config: MockProviderConfig = {}): MockProvider {
+  const calendars = new Map<string, Calendar>();
+  const events = new Map<string, Event>();
+  let generatedId = 0;
+  const nextId = (prefix: string) => `${prefix}-${++generatedId}`;
 
-  const seeds = config.seedCalendars ?? [{ name: 'Primary', primary: true }];
-  for (const seed of seeds) {
-    const id = seed.id ?? randomUUID();
+  const seeds: MockCalendarSeed[] =
+    config.calendars && config.calendars.length > 0
+      ? config.calendars
+      : [{ id: 'primary', name: 'Primary', primary: true, timeZone: 'UTC' }];
+  seeds.forEach((seed, index) => {
+    const id = seed.id ?? (index === 0 ? 'primary' : nextId('calendar'));
     calendars.set(id, {
       id,
       name: seed.name,
-      timezone: seed.timezone ?? 'UTC',
+      description: seed.description,
+      timeZone: seed.timeZone ?? 'UTC',
+      color: seed.color,
       primary: seed.primary ?? false,
+      accessRole: seed.accessRole ?? 'owner',
+      hidden: seed.hidden ?? false,
+      readOnly: (seed.accessRole ?? 'owner') === 'reader' || seed.accessRole === 'freeBusyReader',
+      raw: { mock: true, seed: true },
     });
-  }
+  });
 
-  function recordChange(calendarId: string, change: SyncEvent) {
-    version += 1;
-    changeLog.push({ version, calendarId, change });
-  }
+  const defaultCalendarId = seeds[0]?.id ?? 'primary';
 
-  function requireCalendar(id: string): StoredCalendar {
+  const assertNotAborted = (signal?: AbortSignal) => {
+    if (signal?.aborted) throw new AbortError('Request was aborted', { provider: 'mock' });
+  };
+
+  const requireCalendar = (id: string): Calendar => {
     const calendar = calendars.get(id);
     if (!calendar) {
-      throw new CalendarSdkError({
-        code: 'NOT_FOUND',
-        message: `Mock calendar not found: ${id}`,
-        provider: 'mock',
-      });
+      throw new NotFoundError(`Calendar not found: ${id}`, { provider: 'mock' });
     }
     return calendar;
-  }
+  };
 
-  function requireEvent(id: string): StoredEvent {
+  const requireEvent = (id: string): Event => {
     const event = events.get(id);
-    if (!event) {
-      throw new CalendarSdkError({ code: 'NOT_FOUND', message: `Mock event not found: ${id}` });
+    if (!event) throw new NotFoundError(`Event not found: ${id}`, { provider: 'mock' });
+    return event;
+  };
+
+  const toAttendees = (input: AttendeeInput[] | undefined): Attendee[] =>
+    (input ?? []).map((attendee) => ({
+      email: attendee.email,
+      displayName: attendee.displayName,
+      responseStatus: 'needsAction',
+      optional: attendee.optional,
+      comment: attendee.comment,
+      additionalGuests: attendee.additionalGuests,
+    }));
+
+  const buildEvent = (
+    calendarId: string,
+    id: string,
+    input: CreateEventInput,
+    now: Date
+  ): Event => {
+    const allDay = isAllDay(input.start);
+    const hasConference = input.conference !== undefined;
+    const hasAttachments = input.attachments !== undefined;
+    const event: Event = {
+      id,
+      calendarId,
+      iCalUid: `${id}@mock`,
+      title: input.title,
+      description: input.description,
+      location: input.location,
+      start: input.start,
+      end: input.end,
+      allDay,
+      status: input.status ?? 'confirmed',
+      transparency: input.transparency ?? 'opaque',
+      visibility: input.visibility ?? 'default',
+      attendees: toAttendees(input.attendees),
+      organizer: {
+        email: 'mock@example.com',
+        displayName: 'Mock User',
+        self: true,
+      },
+      recurrenceMaster: true,
+      recurrence: input.recurrence ? [...input.recurrence] : undefined,
+      conference: hasConference
+        ? {
+            conferenceId: id,
+            solution: input.conference?.solution ?? 'hangoutsMeet',
+            name: 'Mock Meet',
+            entryPoints: [
+              {
+                entryPointType: 'video',
+                uri: `https://meet.example.com/${id}`,
+                label: 'Mock Meet',
+              },
+            ],
+          }
+        : undefined,
+      attachments: hasAttachments
+        ? (input.attachments ?? []).map((attachment, index) => ({
+            fileId: `att-${id}-${index + 1}`,
+            fileUrl: attachment.fileUrl,
+            title: attachment.title ?? '',
+            mimeType: attachment.mimeType,
+          }))
+        : [],
+      etag: `mock-etag-${id}`,
+      createdAt: now,
+      updatedAt: now,
+      raw: { mock: true },
+    };
+    for (const key of Object.keys(event) as Array<keyof Event>) {
+      if (event[key] === undefined) delete event[key];
     }
     return event;
+  };
+
+  for (const seed of config.events ?? []) {
+    const calendarId = seed.calendarId ?? defaultCalendarId;
+    requireCalendar(calendarId);
+    const now = new Date();
+    const id = seed.id ?? nextId('event');
+    events.set(id, buildEvent(calendarId, id, seed, now));
   }
 
-  const auth: ProviderAdapter['auth'] = {
-    createAuthorizationUrl: async (_options: CreateAuthUrlOptions) => 'mock://authorize',
-
-    exchangeCode: async (_code: string, _redirectUri: string) => ({
-      accessToken: `mock-access-${randomUUID()}`,
-      refreshToken: `mock-refresh-${randomUUID()}`,
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
-      tokenType: 'Bearer',
-    }),
-
-    refreshToken: async (token: RefreshToken) => ({
-      accessToken: `mock-access-${randomUUID()}`,
-      refreshToken: token.refreshToken,
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
-      tokenType: 'Bearer',
-    }),
-
-    revokeToken: async (_token: string) => {},
+  const calendarsApi = {
+    list: async (query?: ListCalendarsQuery): Promise<Page<Calendar>> => {
+      assertNotAborted(query?.signal);
+      let items = [...calendars.values()];
+      if (!query?.showHidden) items = items.filter((calendar) => !calendar.hidden);
+      return paginateSlice(items, query?.pageToken, query?.limit);
+    },
   };
 
-  const accounts: ProviderAdapter['accounts'] = {
-    getAccount: async (_token: TokenSet) => ({
-      id: config.account?.id ?? 'mock-user',
-      provider: 'mock' as const,
-      displayName: config.account?.displayName ?? 'Mock User',
-      email: config.account?.email ?? 'mock@example.com',
-      status: 'connected' as const,
-      capabilities: fullCapabilities(),
-      raw: { mock: true },
-      extensions: {},
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    }),
-  };
-
-  const calendarsApi: CalendarsProviderMethods = {
-    list: async () => ({
-      items: [...calendars.values()].map(toCalendar),
-    }),
-
-    get: async (_token, id) => toCalendar(requireCalendar(id)),
-
-    create: async (_token, input) => {
-      const id = randomUUID();
-      const stored: StoredCalendar = {
-        id,
-        name: input.name,
-        description: input.description,
-        timezone: input.timezone ?? 'UTC',
-        color: input.color,
-        primary: input.primary ?? false,
-      };
-      calendars.set(id, stored);
-      return toCalendar(stored);
-    },
-
-    update: async (_token, id, patch) => {
-      const existing = requireCalendar(id);
-      const updated: StoredCalendar = {
-        ...existing,
-        name: patch.name ?? existing.name,
-        description: patch.description ?? existing.description,
-        timezone: patch.timezone ?? existing.timezone,
-        color: patch.color ?? existing.color,
-      };
-      calendars.set(id, updated);
-      return toCalendar(updated);
-    },
-
-    delete: async (_token, id) => {
-      calendars.delete(id);
-      for (const [eventId, event] of events) {
-        if (event.calendarId === id) events.delete(eventId);
-      }
-    },
-
-    share: async (_token, calendarId, input) => {
+  const eventsApi = {
+    list: async (calendarId: string, query?: ListEventsQuery): Promise<Page<Event>> => {
+      assertNotAborted(query?.signal);
       requireCalendar(calendarId);
-      // Mock has no real ACL concept - sharing always succeeds against a known calendar.
-      void input;
+      let items = [...events.values()].filter((event) => event.calendarId === calendarId);
+      if (!query?.showDeleted) items = items.filter((event) => event.status !== 'cancelled');
+      if (query?.timeMin !== undefined) {
+        const min = parseInstant(query.timeMin);
+        items = items.filter((event) => toDate(event.end).getTime() > min);
+      }
+      if (query?.timeMax !== undefined) {
+        const max = parseInstant(query.timeMax);
+        items = items.filter((event) => toDate(event.start).getTime() < max);
+      }
+      if (query?.q) {
+        const needle = query.q.toLowerCase();
+        items = items.filter((event) =>
+          [event.title, event.description, event.location]
+            .filter((value): value is string => typeof value === 'string')
+            .some((value) => value.toLowerCase().includes(needle))
+        );
+      }
+      if (query?.orderBy === 'startTime') {
+        items.sort((a, b) => toDate(a.start).getTime() - toDate(b.start).getTime());
+      } else if (query?.orderBy === 'updated') {
+        items.sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0));
+      }
+      return paginateSlice(items, query?.pageToken, query?.limit);
     },
-  };
 
-  const eventsApi: EventsProviderMethods = {
-    list: async (_token, calendarId, query) => {
+    get: async (calendarId: string, eventId: string, options?: RequestOptions): Promise<Event> => {
+      assertNotAborted(options?.signal);
       requireCalendar(calendarId);
-      let items = [...events.values()].filter((e) => e.calendarId === calendarId);
-
-      if (query?.timeMin) {
-        const min = query.timeMin;
-        items = items.filter((e) => toDate(e.end) >= min);
-      }
-      if (query?.timeMax) {
-        const max = query.timeMax;
-        items = items.filter((e) => toDate(e.start) <= max);
-      }
-
-      return { items: items.map(toEvent) };
-    },
-
-    get: async (_token, calendarId, id) => {
-      const event = requireEvent(id);
+      const event = requireEvent(eventId);
       if (event.calendarId !== calendarId) {
-        throw new CalendarSdkError({
-          code: 'NOT_FOUND',
-          message: `Mock event not found in calendar ${calendarId}: ${id}`,
+        throw new NotFoundError(`Event ${eventId} is not in calendar ${calendarId}`, {
+          provider: 'mock',
         });
       }
-      return toEvent(event);
+      return cloneEvent(event);
     },
 
-    create: async (_token, calendarId, input) => {
+    create: async (
+      calendarId: string,
+      input: CreateEventInput,
+      options?: EventOptions
+    ): Promise<Event> => {
+      assertNotAborted(options?.signal);
       requireCalendar(calendarId);
-      const id = randomUUID();
-      const now = new Date();
-      const stored: StoredEvent = {
-        id,
-        calendarId,
-        providerId: id,
-        title: input.title,
-        description: input.description,
-        location: input.location,
-        start: input.start,
-        end: input.end,
-        allDay: input.allDay ?? false,
-        timezone: input.timezone ?? 'UTC',
-        status: input.status ?? 'confirmed',
-        transparency: input.transparency ?? 'opaque',
-        visibility: input.visibility ?? 'default',
-        attendees: (input.attendees ?? []).map((a) => ({
-          email: a.email,
-          displayName: a.displayName,
-          responseStatus: 'needsAction' as const,
-        })),
-        reminders: input.reminders,
-        recurrence: input.recurrence,
-        recurrenceMaster: !input.recurrence,
-        exceptions: [],
-        attachments: [],
-        createdAt: now,
-        updatedAt: now,
-        raw: {},
-        extensions: {},
-      };
-      events.set(id, stored);
-      recordChange(calendarId, { type: 'created', event: toEvent(stored) });
-      return toEvent(stored);
+      if (!input?.start || !input.end) {
+        throw new ValidationError('events.create requires both start and end', {
+          provider: 'mock',
+        });
+      }
+      const id = nextId('event');
+      const event = buildEvent(calendarId, id, input, new Date());
+      events.set(id, event);
+      return cloneEvent(event);
     },
 
-    update: async (_token, calendarId, id, patch) => {
-      const existing = requireEvent(id);
-      const updated: StoredEvent = {
+    update: async (
+      calendarId: string,
+      eventId: string,
+      patch: UpdateEventInput,
+      options?: EventOptions
+    ): Promise<Event> => {
+      assertNotAborted(options?.signal);
+      requireCalendar(calendarId);
+      const existing = requireEvent(eventId);
+      if (existing.calendarId !== calendarId) {
+        throw new NotFoundError(`Event ${eventId} is not in calendar ${calendarId}`, {
+          provider: 'mock',
+        });
+      }
+      const updated: Event = {
         ...existing,
         title: patch.title ?? existing.title,
-        description: patch.description ?? existing.description,
-        location: patch.location ?? existing.location,
+        description: patch.description !== undefined ? patch.description : existing.description,
+        location: patch.location !== undefined ? patch.location : existing.location,
         start: patch.start ?? existing.start,
         end: patch.end ?? existing.end,
-        allDay: patch.allDay ?? existing.allDay,
-        timezone: patch.timezone ?? existing.timezone,
         status: patch.status ?? existing.status,
         transparency: patch.transparency ?? existing.transparency,
         visibility: patch.visibility ?? existing.visibility,
-        attendees: patch.attendees
-          ? patch.attendees.map((a) => ({
-              email: a.email,
-              displayName: a.displayName,
-              responseStatus: 'needsAction' as const,
-            }))
-          : existing.attendees,
-        reminders: patch.reminders ?? existing.reminders,
+        attendees: patch.attendees ? toAttendees(patch.attendees) : existing.attendees,
         recurrence:
-          patch.recurrence === null ? undefined : (patch.recurrence ?? existing.recurrence),
+          patch.recurrence === null
+            ? undefined
+            : patch.recurrence !== undefined
+              ? [...patch.recurrence]
+              : existing.recurrence,
+        conference:
+          patch.conference !== undefined
+            ? {
+                conferenceId: existing.id,
+                solution: patch.conference.solution ?? 'hangoutsMeet',
+                name: 'Mock Meet',
+                entryPoints: [
+                  {
+                    entryPointType: 'video',
+                    uri: `https://meet.example.com/${existing.id}`,
+                    label: 'Mock Meet',
+                  },
+                ],
+              }
+            : existing.conference,
+        attachments:
+          patch.attachments !== undefined
+            ? patch.attachments.map((attachment, index) => ({
+                fileId: `att-${existing.id}-${index + 1}`,
+                fileUrl: attachment.fileUrl,
+                title: attachment.title ?? '',
+                mimeType: attachment.mimeType,
+              }))
+            : existing.attachments,
         updatedAt: new Date(),
+        etag: `mock-etag-${existing.id}-${Date.now()}`,
       };
-      events.set(id, updated);
-      recordChange(calendarId, { type: 'updated', event: toEvent(updated) });
-      return toEvent(updated);
-    },
-
-    delete: async (_token, calendarId, id) => {
-      if (!events.has(id)) return;
-      events.delete(id);
-      recordChange(calendarId, { type: 'deleted', eventId: id });
-    },
-
-    move: async (_token, eventId, sourceCalendarId, targetCalendarId) => {
-      const event = requireEvent(eventId);
-      if (event.calendarId !== sourceCalendarId) {
-        throw new CalendarSdkError({
-          code: 'VALIDATION_FAILED',
-          message: 'Event does not belong to the source calendar',
-        });
+      updated.allDay = isAllDay(updated.start);
+      if (patch.description === undefined && existing.description === undefined) {
+        delete updated.description;
       }
-      requireCalendar(targetCalendarId);
-      const moved: StoredEvent = { ...event, calendarId: targetCalendarId, updatedAt: new Date() };
-      events.set(eventId, moved);
-      recordChange(sourceCalendarId, { type: 'deleted', eventId });
-      recordChange(targetCalendarId, { type: 'created', event: toEvent(moved) });
-      return toEvent(moved);
-    },
-
-    duplicate: async (_token, eventId, targetCalendarId) => {
-      const source = requireEvent(eventId);
-      requireCalendar(targetCalendarId);
-      const id = randomUUID();
-      const now = new Date();
-      const duplicated: StoredEvent = {
-        ...source,
-        id,
-        providerId: id,
-        calendarId: targetCalendarId,
-        createdAt: now,
-        updatedAt: now,
-      };
-      events.set(id, duplicated);
-      recordChange(targetCalendarId, { type: 'created', event: toEvent(duplicated) });
-      return toEvent(duplicated);
-    },
-
-    expandRecurrence: async (_token, calendarId, eventId, timeMin, timeMax) => {
-      const event = requireEvent(eventId);
-      if (event.calendarId !== calendarId || !event.recurrence) return [];
-      // Minimal expansion: mock doesn't implement RRULE math, just echoes the master occurrence if it's in range.
-      const start = toDate(event.start);
-      if (start < timeMin || start > timeMax) return [];
-      return [
-        {
-          id: `${eventId}-0`,
-          eventId,
-          title: event.title,
-          start: event.start,
-          end: event.end,
-          allDay: event.allDay,
-          status: event.status,
-          location: event.location,
-          recurrenceException: false,
-        },
-      ];
-    },
-  };
-
-  const availabilityApi: AvailabilityProviderMethods = {
-    freeBusy: async (_token, query) => {
-      const result: Record<
-        string,
-        Array<{ start: Date; end: Date; status: 'free' | 'busy' | 'tentative' | 'unknown' }>
-      > = {};
-
-      for (const calendarId of query.calendars) {
-        const busy = [...events.values()].filter(
-          (e) =>
-            e.calendarId === calendarId &&
-            e.status !== 'cancelled' &&
-            e.transparency !== 'transparent' &&
-            toDate(e.end) >= query.timeMin &&
-            toDate(e.start) <= query.timeMax
-        );
-        result[calendarId] = busy.map((e) => ({
-          start: toDate(e.start),
-          end: toDate(e.end),
-          status: 'busy' as const,
-        }));
+      if (patch.location === undefined && existing.location === undefined) delete updated.location;
+      if (patch.recurrence === null && updated.recurrence === undefined) {
+        delete updated.recurrence;
       }
-
-      return { calendars: result, timezone: query.timezone ?? 'UTC' };
+      events.set(eventId, updated);
+      return cloneEvent(updated);
     },
 
-    suggestMeeting: async (_token, query) => ({
-      meetingSuggestions: [
-        {
-          meetingTime: query.timeMin,
-          confidence: 1,
-          organizerAvailability: 'free',
-          attendeeAvailability: Object.fromEntries(
-            query.attendees.map((a) => [a, 'free' as const])
-          ),
-          meetingDuration: query.meetingDuration,
-        },
-      ],
-    }),
-  };
-
-  const syncApi: SyncProviderMethods = {
-    fullSync: async (_token, calendarId, options) => {
+    delete: async (calendarId: string, eventId: string, options?: EventOptions): Promise<void> => {
+      assertNotAborted(options?.signal);
       requireCalendar(calendarId);
-      let items = [...events.values()].filter((e) => e.calendarId === calendarId);
-      if (options?.timeMin) items = items.filter((e) => toDate(e.end) >= options.timeMin!);
-      if (options?.timeMax) items = items.filter((e) => toDate(e.start) <= options.timeMax!);
-
-      return {
-        accountId: '',
-        scope: 'events',
-        events: items.map((e) => ({ type: 'created' as const, event: toEvent(e) })),
-        deletions: [],
-        nextCursor: {
-          id: randomUUID(),
-          provider: 'mock',
-          accountId: '',
-          scope: 'events',
-          token: String(version),
-          expiry: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
-        expiredToken: false,
-        hasMore: false,
-      };
+      const event = events.get(eventId);
+      if (!event) return;
+      if (event.calendarId !== calendarId) return;
+      events.delete(eventId);
     },
+  };
 
-    incrementalSync: async (_token, calendarId, cursor) => {
+  const freeBusy = async (query: FreeBusyQuery): Promise<FreeBusyResult> => {
+    assertNotAborted(query.signal);
+    const timeMin = parseInstant(query.timeMin);
+    const timeMax = parseInstant(query.timeMax);
+    if (timeMin >= timeMax) {
+      throw new ValidationError('freeBusy requires timeMin before timeMax', {
+        provider: 'mock',
+      });
+    }
+    const result: FreeBusyResult['calendars'] = {};
+    for (const calendarId of query.calendars) {
       requireCalendar(calendarId);
-      const since = Number(cursor.token) || 0;
-      const changes = changeLog.filter(
-        (entry) => entry.calendarId === calendarId && entry.version > since
-      );
-
-      return {
-        accountId: '',
-        scope: 'events',
-        events: changes.map((entry) => entry.change),
-        deletions: [],
-        nextCursor: { ...cursor, token: String(version), updatedAt: new Date() },
-        expiredToken: false,
-        hasMore: false,
-      };
-    },
-  };
-
-  const subscriptionsApi: SubscriptionsProviderMethods = {
-    create: async (_token, subConfig) => {
-      const id = randomUUID();
-      const leaseExpiry = new Date(Date.now() + (subConfig.leaseDurationSeconds ?? 3600) * 1000);
-      subscriptions.set(id, {
-        id,
-        resource: subConfig.resource,
-        webhookUrl: subConfig.webhookUrl,
-        leaseExpiry,
-        status: 'active',
-      });
-      return {
-        id,
-        accountId: '',
-        provider: 'mock',
-        resource: subConfig.resource,
-        webhookUrl: subConfig.webhookUrl,
-        leaseExpiry,
-        secret: subConfig.secret,
-        renewalPolicy: 'auto',
-        status: 'active',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-    },
-
-    renew: async (_token, subscriptionId) => {
-      const sub = subscriptions.get(subscriptionId);
-      if (!sub)
-        throw new CalendarSdkError({
-          code: 'NOT_FOUND',
-          message: `Mock subscription not found: ${subscriptionId}`,
+      result[calendarId] = [...events.values()]
+        .filter(
+          (event) =>
+            event.calendarId === calendarId &&
+            event.status !== 'cancelled' &&
+            event.transparency === 'opaque' &&
+            toDate(event.end).getTime() > timeMin &&
+            toDate(event.start).getTime() < timeMax
+        )
+        .map((event) => {
+          const start = toDate(event.start).getTime();
+          const end = toDate(event.end).getTime();
+          return {
+            start: new Date(Math.max(start, timeMin)),
+            end: new Date(Math.min(end, timeMax)),
+            status: 'busy' as const,
+            raw: { eventId: event.id },
+          };
         });
-      sub.leaseExpiry = new Date(Date.now() + 3600 * 1000);
-      sub.status = 'active';
-      return {
-        id: sub.id,
-        accountId: '',
-        provider: 'mock',
-        resource: sub.resource,
-        webhookUrl: sub.webhookUrl,
-        leaseExpiry: sub.leaseExpiry,
-        renewalPolicy: 'auto',
-        status: 'active',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-    },
-
-    delete: async (_token, subscriptionId) => {
-      subscriptions.delete(subscriptionId);
-    },
-
-    list: async () =>
-      [...subscriptions.values()].map((sub) => ({
-        id: sub.id,
-        accountId: '',
-        provider: 'mock',
-        resource: sub.resource,
-        webhookUrl: sub.webhookUrl,
-        leaseExpiry: sub.leaseExpiry,
-        renewalPolicy: 'auto' as const,
-        status: sub.status,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      })),
-
-    get: async (_token, subscriptionId) => {
-      const sub = subscriptions.get(subscriptionId);
-      if (!sub)
-        throw new CalendarSdkError({
-          code: 'NOT_FOUND',
-          message: `Mock subscription not found: ${subscriptionId}`,
-        });
-      return {
-        id: sub.id,
-        accountId: '',
-        provider: 'mock',
-        resource: sub.resource,
-        webhookUrl: sub.webhookUrl,
-        leaseExpiry: sub.leaseExpiry,
-        renewalPolicy: 'auto',
-        status: sub.status,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-    },
+    }
+    return { calendars: result, timeZone: query.timeZone ?? 'UTC', raw: { mock: true } };
   };
 
-  const noopTransport: Transport = {
-    request: async () => {
-      throw new CalendarSdkError({
-        code: 'CAPABILITY_UNSUPPORTED',
-        message: 'The mock provider has no real HTTP transport - it operates entirely in memory.',
-      });
-    },
-  };
-
-  return {
-    key: 'mock',
-    displayName: 'Mock Calendar (testing)',
-    auth,
-    accounts,
+  const provider = defineProvider({
+    id: 'mock' as const,
+    capabilities: CAPABILITIES,
     calendars: calendarsApi,
     events: eventsApi,
-    availability: availabilityApi,
-    sync: syncApi,
-    subscriptions: subscriptionsApi,
-    getCapabilities: fullCapabilities,
-    createTransport: () => noopTransport,
-  };
+    freeBusy,
+  });
+  return provider as MockProvider;
+
+  function cloneEvent(event: Event): Event {
+    return {
+      ...event,
+      start: { ...event.start },
+      end: { ...event.end },
+      attendees: event.attendees.map((attendee) => ({ ...attendee })),
+      recurrence: event.recurrence ? [...event.recurrence] : undefined,
+      attachments: event.attachments.map((attachment) => ({ ...attachment })),
+    };
+  }
 }
 
-function fullCapabilities() {
-  return {
-    calendars: { create: true, update: true, delete: true, share: true, manageNotifications: true },
-    events: {
-      list: true,
-      create: true,
-      update: true,
-      delete: true,
-      move: true,
-      duplicate: true,
-      attachments: true,
-      conferenceData: true,
-    },
-    sync: { incremental: true, webhook: true, polling: true },
-    availability: { freeBusy: true, suggestedTimes: true },
-  };
+function parseInstant(value: Date | string): number {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new ValidationError('Invalid date value', { provider: 'mock' });
+  }
+  return date.getTime();
 }
 
-function toCalendar(stored: StoredCalendar) {
-  return {
-    id: stored.id,
-    accountId: '',
-    providerId: stored.id,
-    name: stored.name,
-    description: stored.description,
-    timezone: stored.timezone,
-    color: stored.color,
-    primary: stored.primary,
-    readOnly: false,
-    hidden: false,
-    accessRole: 'owner' as const,
-    capabilities: {
-      create: true,
-      update: true,
-      delete: true,
-      share: true,
-      manageNotifications: true,
-    },
-    raw: {},
-    extensions: {},
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  };
-}
-
-function toEvent(stored: StoredEvent): CalendarEvent {
-  return { ...stored, accountId: '' };
+function paginateSlice<T>(
+  items: T[],
+  pageToken: string | undefined,
+  limit: number | undefined
+): Page<T> {
+  let offset = 0;
+  if (pageToken !== undefined) {
+    offset = Number.parseInt(pageToken, 10);
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new ValidationError(`Invalid pageToken: ${pageToken}`, { provider: 'mock' });
+    }
+  }
+  if (limit !== undefined && (!Number.isInteger(limit) || limit < 0)) {
+    throw new ValidationError('limit must be a non-negative integer', { provider: 'mock' });
+  }
+  const size = limit ?? DEFAULT_PAGE_SIZE;
+  const page = items.slice(offset, offset + size);
+  const nextOffset = offset + page.length;
+  return nextOffset < items.length && page.length > 0
+    ? { items: page, nextPageToken: String(nextOffset) }
+    : { items: page };
 }

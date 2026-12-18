@@ -1,66 +1,43 @@
 ---
-title: CalDAV (iCloud & self-hosted)
-description: Connect standards-based CalDAV servers — iCloud, Fastmail, Nextcloud, Radicale, and more.
+title: CalDAV (experimental)
+description: Experimental CalDAV provider — fixture-tested, with documented limitations.
 sidebar:
   order: 3
 ---
 
-import CapabilityMatrix from '../../../components/CapabilityMatrix.astro';
-
-`@calendar-sdk/caldav` speaks [CalDAV](https://datatracker.ietf.org/doc/html/rfc4791) (calendar access over WebDAV, with iCalendar payloads). It is the interoperability path for **iCloud/Apple Calendar**, Fastmail, Nextcloud, Radicale, Baïkal, and any other standards-compliant server.
-
-## Setup
-
-CalDAV uses HTTP **Basic auth**, not OAuth — credentials go straight into the provider config:
-
-```typescript
-import { createCalendarSdk } from "@calendar-sdk/core";
-import { createCalDavProvider } from "@calendar-sdk/caldav";
-
-const sdk = createCalendarSdk({
-  providers: [
-    createCalDavProvider({
-      serverUrl: "https://caldav.example.com",
-      username: "ada@example.com",
-      password: process.env.CALDAV_PASSWORD!,
-      headers: {},              // optional extra headers on every request
-    }),
-  ],
-});
-```
-
-### Connecting an account
-
-There is no code exchange; `connect` just materializes the configured credentials into a token set:
-
-```typescript
-const account = await sdk.accounts.connect("caldav", {
-  authInput: { authorizationCode: "caldav" }, // value is ignored — credentials come from the config
-});
-```
-
-:::note
-One `createCalDavProvider(...)` instance carries one set of credentials. To serve many CalDAV users, create one SDK/provider instance per credential set (the SDK is lightweight), or manage adapters per user.
+:::caution[Experimental]
+`@calendar-sdk/caldav` implements the full `CalendarProvider` interface and passes fixture tests for discovery, CRUD and free/busy, but it has not been verified against live CalDAV servers (iCloud, Fastmail, Nextcloud, …). Behavior varies by server; update rewrites VEVENT and drops unknown properties. Evaluate carefully before production use.
 :::
 
-### Common servers
+## Create
 
-| Server | `serverUrl` | Credentials |
-| --- | --- | --- |
-| iCloud | `https://caldav.icloud.com` | Apple ID + [app-specific password](https://support.apple.com/102654) |
-| Fastmail | `https://caldav.fastmail.com` | Username + app password |
-| Nextcloud | `https://cloud.example.com/remote.php/dav` | Username + password/app token |
-| Radicale / Baïkal | your deployment URL | As configured |
+```bash
+npm install @calendar-sdk/caldav
+```
 
-## Capabilities
+```ts
+import { createCalDavProvider } from "@calendar-sdk/caldav";
 
-CalDAV is deliberately the most conservative provider — see [Capabilities](/guides/capabilities/) for the full cross-provider matrix.
+const caldav = createCalDavProvider({
+  calendarHomeUrl: "https://caldav.icloud.com/1234567890/calendars/",
+  username: "ada@example.com",
+  password: process.env.ICLOUD_APP_PASSWORD!,
+});
+```
 
-<CapabilityMatrix provider="caldav" />
+`calendarHomeUrl` is the calendar-home collection containing your calendars. Authentication is HTTP Basic, built with `TextEncoder` + `btoa` (no Buffer).
 
-Because `sync.incremental` is `false`, a periodic `fullSync` (optionally windowed with `timeMin`/`timeMax`) via [`sdk.sync`](/guides/sync/) is the synchronization strategy — there are no sync tokens or webhooks to fall back on.
+## What works
 
-## Notes
+- `calendars.list/iterate` — `PROPFIND Depth: 1`; calendar collections become `Calendar` items with `id` (absolute collection URL), `name`, `description`, `timeZone` (from `TZID` in `calendar-timezone`), `color` (Apple `#RRGGBBAA` → `#RRGGBB`).
+- `events.list/iterate(calendarId, { timeMin?, timeMax? })` — `REPORT calendar-query`, parsing VEVENT fields including organizer, attendees, recurrence lines, status, transparency, visibility and timestamps. Event `id` is the resource filename without `.ics`.
+- `events.get/create/update/delete` — GET/PUT/DELETE `{calendarId}/{eventId}.ics`; create generates a UUID UID and `If-None-Match: *`, update GETs and merges then PUTs, delete ignores 404/410.
+- `freeBusy` — `REPORT free-busy-query` per calendar, parsing `FREEBUSY` periods.
 
-- Tokens for CalDAV are synthesized Basic-auth values; there is nothing to refresh or revoke, and account status never expires from token age.
-- Recurrence, free/busy, and event data map through iCalendar (RFC 5545) semantics; provider-specific extras remain available on `raw`.
+## Limitations
+
+- No `limit`, `pageToken`, `q`, `orderBy`, `showDeleted` or `singleEvents` (throws `UnsupportedError`); filter and expand client-side.
+- Update rebuilds the VEVENT, dropping VALARM, custom properties and extra components.
+- Floating times and unknown `TZID` values are treated as UTC; IANA `TZID` values resolve via `Intl`.
+- No conference, attachments, sharing or webhooks (`UnsupportedError` / capabilities `false`).
+- No `organizer.self` or `htmlLink`.

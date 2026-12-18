@@ -38,7 +38,7 @@ export default defineConfig({
     starlight({
       title: 'calendar-sdk',
       description:
-        'One TypeScript API for Google Calendar, Microsoft Graph, and CalDAV — events, calendars, availability, sync, and webhooks.',
+        'Stateless, typed, zero-dependency TypeScript SDK for Google Calendar, Microsoft Graph and CalDAV.',
       social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/nandan-varma/calendar-sdk' },
       ],

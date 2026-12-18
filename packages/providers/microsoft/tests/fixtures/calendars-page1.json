@@ -1,0 +1,34 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('ada%40example.com')/calendars",
+  "value": [
+    {
+      "id": "cal-1",
+      "name": "Calendar",
+      "color": "auto",
+      "hexColor": "#9fe1e7",
+      "isDefaultCalendar": true,
+      "canEdit": true,
+      "canShare": true,
+      "canViewPrivateItems": true,
+      "owner": {
+        "name": "Ada Lovelace",
+        "address": "ada@example.com"
+      }
+    },
+    {
+      "id": "cal-2",
+      "name": "Team",
+      "color": "lightBlue",
+      "hexColor": "#0078d4",
+      "isDefaultCalendar": false,
+      "canEdit": false,
+      "canShare": false,
+      "canViewPrivateItems": false,
+      "owner": {
+        "name": "Team",
+        "address": "team@example.com"
+      }
+    }
+  ],
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/calendars?$top=2&$skiptoken=abc"
+}

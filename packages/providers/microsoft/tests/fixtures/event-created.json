@@ -1,0 +1,46 @@
+{
+  "@odata.etag": "W/\"etag-new\"",
+  "id": "AAMkAD-new",
+  "subject": "Coffee",
+  "body": {
+    "contentType": "text",
+    "content": "With Ada"
+  },
+  "start": {
+    "dateTime": "2026-08-01T10:00:00.0000000",
+    "timeZone": "UTC"
+  },
+  "end": {
+    "dateTime": "2026-08-01T10:30:00.0000000",
+    "timeZone": "UTC"
+  },
+  "isAllDay": false,
+  "isCancelled": false,
+  "showAs": "busy",
+  "sensitivity": "normal",
+  "location": {
+    "displayName": "Cafe"
+  },
+  "attendees": [
+    {
+      "emailAddress": {
+        "name": "Ada Lovelace",
+        "address": "ada@example.com"
+      },
+      "type": "required",
+      "status": {
+        "response": "needsAction"
+      }
+    }
+  ],
+  "organizer": {
+    "emailAddress": {
+      "name": "Ada Lovelace",
+      "address": "ada@example.com"
+    }
+  },
+  "webLink": "https://outlook.office365.com/owa/?itemid=AAMkAD-new",
+  "iCalUId": "new@example.com",
+  "createdDateTime": "2026-08-01T09:00:00Z",
+  "lastModifiedDateTime": "2026-08-01T09:00:00Z"
+}

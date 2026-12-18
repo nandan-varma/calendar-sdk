@@ -1,0 +1,12 @@
+{
+  "value": [
+    {
+      "id": "cal-3",
+      "name": "Holidays",
+      "color": "auto",
+      "isDefaultCalendar": false,
+      "canEdit": false,
+      "canShare": false
+    }
+  ]
+}

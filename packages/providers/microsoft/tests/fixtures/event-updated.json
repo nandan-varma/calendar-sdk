@@ -1,0 +1,24 @@
+{
+  "@odata.etag": "W/\"etag-updated\"",
+  "id": "AAMkAD-new",
+  "subject": "Tea",
+  "start": {
+    "dateTime": "2026-08-01T10:00:00.0000000",
+    "timeZone": "UTC"
+  },
+  "end": {
+    "dateTime": "2026-08-01T10:30:00.0000000",
+    "timeZone": "UTC"
+  },
+  "isAllDay": false,
+  "isCancelled": false,
+  "showAs": "busy",
+  "sensitivity": "normal",
+  "attendees": [],
+  "organizer": {
+    "emailAddress": {
+      "name": "Ada Lovelace",
+      "address": "ada@example.com"
+    }
+  }
+}

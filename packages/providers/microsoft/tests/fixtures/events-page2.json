@@ -1,0 +1,62 @@
+{
+  "value": [
+    {
+      "@odata.etag": "W/\"etag-4\"",
+      "id": "AAMkAD-4",
+      "body": {
+        "contentType": "text",
+        "content": ""
+      },
+      "start": {
+        "dateTime": "2026-08-05T14:00:00.0000000",
+        "timeZone": "UTC"
+      },
+      "end": {
+        "dateTime": "2026-08-05T15:00:00.0000000",
+        "timeZone": "UTC"
+      },
+      "isAllDay": false,
+      "isCancelled": true,
+      "showAs": "busy",
+      "sensitivity": "normal",
+      "attendees": []
+    },
+    {
+      "@odata.etag": "W/\"etag-5\"",
+      "id": "series-master",
+      "subject": "Standup",
+      "start": {
+        "dateTime": "2026-08-03T09:00:00.0000000",
+        "timeZone": "UTC"
+      },
+      "end": {
+        "dateTime": "2026-08-03T09:15:00.0000000",
+        "timeZone": "UTC"
+      },
+      "isAllDay": false,
+      "isCancelled": false,
+      "showAs": "busy",
+      "sensitivity": "normal",
+      "type": "seriesMaster",
+      "recurrence": {
+        "pattern": {
+          "type": "weekly",
+          "interval": 1,
+          "daysOfWeek": ["monday"]
+        },
+        "range": {
+          "type": "endDate",
+          "startDate": "2026-08-03",
+          "endDate": "2026-12-28"
+        }
+      },
+      "organizer": {
+        "emailAddress": {
+          "name": "Ada Lovelace",
+          "address": "ada@example.com"
+        }
+      },
+      "attendees": []
+    }
+  ]
+}

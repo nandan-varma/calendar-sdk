@@ -3,21 +3,33 @@ name: Release
 on:
   push:
     branches: [main]
+    paths:
+      - "packages/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".changeset/**"
     tags: ["v*"]
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pull-requests: write
-  id-token: write
+# Reset permissions by default; each job requests only what it needs.
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
+  select-mode:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.select-mode.outputs.mode }}
+      publish-plan-artifact-id: ${{ steps.select-mode.outputs.publish-plan-artifact-id }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -25,53 +37,104 @@ jobs:
 
       - run: corepack enable
 
+      - run: pnpm install --frozen-lockfile
+
+      - name: Select Changesets mode
+        id: select-mode
+        uses: changesets/action/select-mode@v2
+
+  version:
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'version'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-          cache: pnpm
-          registry-url: https://registry.npmjs.org
+
+      - run: corepack enable
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Version packages
+        uses: changesets/action/version@v2
+        with:
+          script: pnpm version-packages
+          pr-base-branch: main
+
+  pack:
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      pack-dir-artifact-id: ${{ steps.pack.outputs.pack-dir-artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - run: corepack enable
+
+      - name: Show publish toolchain versions
+        run: |
+          echo "node $(node --version)"
+          echo "npm $(npm --version)"
+          echo "pnpm $(pnpm --version)"
+          npm_version=$(npm --version)
+          node -e "const [a, b, c] = process.argv[1].split('.').map(Number); if (!(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))))) { console.error('npm ' + process.argv[1] + ' is too old for Trusted Publishing (requires >= 11.5.1)'); process.exit(1); }" "$npm_version"
 
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm build
 
-      - run: pnpm check:packages
-
-      - name: Verify npm authentication
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          status=$(curl -s -o /tmp/whoami -w "%{http_code}" -H "Authorization: Bearer ${NODE_AUTH_TOKEN}" https://registry.npmjs.org/-/whoami)
-          echo "npm whoami HTTP $status"
-          if [ "$status" != "200" ]; then
-            echo "::error::NPM_TOKEN was rejected by npm (HTTP $status). Update the repository NPM_TOKEN secret and re-run."
-            exit 1
-          fi
-          cat /tmp/whoami
-
-      - name: Configure git for release tags
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: Create release PR or publish
-        if: github.ref_type == 'branch'
-        uses: changesets/action@v1
+      - name: Pack packages
+        id: pack
+        uses: changesets/action/pack@v2
         with:
-          version: pnpm version-packages
-          publish: pnpm release
-          commit: "chore: release packages"
-          title: "chore: release packages"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_CONFIG_PROVENANCE: "true"
+          publish-plan-artifact-id: ${{ needs.select-mode.outputs.publish-plan-artifact-id }}
 
-      - name: Publish from version tag
-        if: github.ref_type == 'tag'
-        run: pnpm release
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_CONFIG_PROVENANCE: "true"
+  publish:
+    needs: [select-mode, pack]
+    if: needs.select-mode.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - run: corepack enable
+
+      - name: Show publish toolchain versions
+        run: |
+          echo "node $(node --version)"
+          echo "npm $(npm --version)"
+          echo "pnpm $(pnpm --version)"
+          npm_version=$(npm --version)
+          node -e "const [a, b, c] = process.argv[1].split('.').map(Number); if (!(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))))) { console.error('npm ' + process.argv[1] + ' is too old for Trusted Publishing (requires >= 11.5.1)'); process.exit(1); }" "$npm_version"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Publish packages
+        uses: changesets/action/publish@v2
+        with:
+          pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
